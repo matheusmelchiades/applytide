@@ -40,13 +40,17 @@ curl -X POST -H "Authorization: Bearer local-test-token" localhost:3000/api/smok
 
 1. Import this repo in Vercel (framework: Next.js, defaults are fine).
 2. In Firebase, create a service account key (Project settings → Service accounts → Generate new private key). Keep the JSON file off the repo and out of chats.
-3. In Vercel → Project Settings → Environment Variables, add:
+3. Encode it on one line and copy it to the clipboard (macOS):
+
+   ```bash
+   base64 -i ~/Downloads/your-key.json | tr -d '\n' | pbcopy
+   ```
+
+   In Vercel → Project Settings → Environment Variables, add:
 
    | Variable | Value |
    | --- | --- |
-   | `FIREBASE_PROJECT_ID` | `project_id` from the JSON |
-   | `FIREBASE_CLIENT_EMAIL` | `client_email` from the JSON |
-   | `FIREBASE_PRIVATE_KEY` | `private_key` from the JSON, pasted as is |
+   | `FIREBASE_SERVICE_ACCOUNT_BASE64` | the base64 string from the clipboard |
    | `SMOKE_TOKEN` | any long random string, e.g. `openssl rand -hex 32` |
 
 4. Redeploy. Functions run in `iad1` (set in `vercel.json`), close to a Firestore database in `us-east1`.

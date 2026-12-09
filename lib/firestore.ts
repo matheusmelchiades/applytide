@@ -3,32 +3,47 @@ import { getFirestore, type Firestore } from "firebase-admin/firestore";
 
 let db: Firestore | undefined;
 
-function requireEnv(name: string): string {
-  // Values pasted into dashboards often carry a trailing newline or spaces.
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`Missing environment variable ${name}`);
-  return value;
+type ServiceAccountJson = {
+  project_id?: string;
+  client_email?: string;
+  private_key?: string;
+};
+
+// FIREBASE_SERVICE_ACCOUNT_BASE64 holds the whole service account JSON,
+// base64-encoded, so it fits in one env var with no newline issues.
+function readServiceAccount() {
+  const encoded = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64?.trim();
+  if (!encoded) {
+    throw new Error("Missing environment variable FIREBASE_SERVICE_ACCOUNT_BASE64");
+  }
+
+  let json: ServiceAccountJson;
+  try {
+    json = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
+  } catch {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_BASE64 is not valid base64 JSON");
+  }
+
+  const { project_id, client_email, private_key } = json;
+  if (!project_id || !client_email || !private_key) {
+    throw new Error("Service account JSON is missing project_id, client_email or private_key");
+  }
+
+  return { projectId: project_id, clientEmail: client_email, privateKey: private_key };
 }
 
 function initApp(): App {
   const existing = getApps()[0];
   if (existing) return existing;
 
-  const projectId = requireEnv("FIREBASE_PROJECT_ID");
-
   // Local runs against the Firestore emulator need no credentials.
   if (process.env.FIRESTORE_EMULATOR_HOST) {
+    const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || "demo-applytide";
     return initializeApp({ projectId });
   }
 
-  return initializeApp({
-    credential: cert({
-      projectId,
-      clientEmail: requireEnv("FIREBASE_CLIENT_EMAIL"),
-      // Vercel stores the key on one line with literal "\n" sequences.
-      privateKey: requireEnv("FIREBASE_PRIVATE_KEY").replace(/\\n/g, "\n"),
-    }),
-  });
+  const account = readServiceAccount();
+  return initializeApp({ projectId: account.projectId, credential: cert(account) });
 }
 
 export function getDb(): Firestore {
