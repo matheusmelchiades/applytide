@@ -3,11 +3,11 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getDb } from "@/lib/firestore";
 
 function isAuthorized(request: Request): boolean {
-  const expected = process.env.SMOKE_TOKEN;
+  const expected = process.env.SMOKE_TOKEN?.trim();
   if (!expected) return false;
 
   const header = request.headers.get("authorization") ?? "";
-  const given = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const given = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
