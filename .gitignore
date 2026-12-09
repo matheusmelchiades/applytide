@@ -1,0 +1,22 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+.vercel/
+*.log
+.DS_Store
+
+# env files (never commit secrets)
+.env*
+!.env.example
+
+# Firebase service account keys
+*service-account*.json
+*-firebase-adminsdk-*.json
+
+# Firebase emulator data
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
