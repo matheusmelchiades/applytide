@@ -2,11 +2,64 @@
 
 AI job-search agent and its control app. The agent applies and tracks every application through an MCP server; the app shows what it did and hands off to you only when it needs a human.
 
-> Work in progress. Right now the repo holds a smoke test that checks GitHub → Vercel → Firestore end to end.
+> Work in progress. The MCP server is in place; the control app comes next.
 
 ## Stack
 
 Next.js (App Router) on Vercel, Firestore through `firebase-admin`.
+
+## MCP server
+
+`POST /api/mcp` is a stateless [Model Context Protocol](https://modelcontextprotocol.io) server over Streamable HTTP. Any MCP client can use it (Claude Code, Claude on the web, other agents). Each agent gets its own token, and every write records which agent made it.
+
+### Tools
+
+| Group | Tool | What it does |
+| --- | --- | --- |
+| Profile | `profile_get` | Contact, location, CVs, years per technology, standard answers, "never claim" list |
+| | `answer_find` | Closest saved answer to a form question, and whether it is confirmed |
+| | `answer_save` | Save an answer or record where it was used (agent answers start unconfirmed) |
+| Sites | `site_get` | Playbook for a site or ATS: access, status, fields, known blocks, learnings |
+| | `site_learn` | Record a field, block or tip learned during a run |
+| Jobs | `job_find` | Is this job already tracked? By link or company + title |
+| | `job_upsert` | Create or update a job without duplicating it |
+| | `job_set_stage` | Move a job (`queued`, `applied`, `screening`, `interview`, `offer`, `stale`, `closed`) and log the event |
+| Needs you | `blocker_add` | Something only the human can do (password, CAPTCHA, video, personal question) |
+| | `blocker_done` | Close it |
+| Runs | `run_start`, `run_log`, `run_finish` | Open, log and close every routine (apply, search, sync, signup) |
+| | `run_get` | Debug bundle: run, steps, job and playbook |
+
+The server also sends workflow instructions and rules on connect, so every agent follows the same process. Personal data and personal rules live in Firestore (`profile/main`), never in this repo.
+
+### Firestore collections
+
+`agents` (token hashes), `profile`, `answers`, `sites`, `site_learnings`, `jobs`, `events`, `blockers`, `runs`, `run_logs`.
+
+### Agent tokens
+
+Tokens look like `at_…` and are stored only as SHA-256 hashes. Create one per agent from your machine, with the service account in `.env.local`:
+
+```bash
+npm run agent:create -- "claude-code"     # prints the token once
+npm run agent:disable -- <id prefix>      # revoke it
+```
+
+### Connect Claude Code
+
+```bash
+claude mcp add --transport http applytide https://<your-app>.vercel.app/api/mcp \
+  --header "Authorization: Bearer <agent token>"
+```
+
+### Test it
+
+End-to-end test with a real MCP client and fictional data, against the emulator only:
+
+```bash
+npx firebase-tools emulators:start --only firestore --project demo-applytide
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run build && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm start
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 MCP_URL=http://localhost:3000/api/mcp npm run test:mcp
+```
 
 ## Smoke test endpoints
 
@@ -66,7 +119,8 @@ curl -X POST -H "Authorization: Bearer <SMOKE_TOKEN>" https://<your-app>.vercel.
 
 - `.env*` files and service account JSON files are git-ignored. Only `.env.example` is committed.
 - Personal data (profile, jobs, answers) lives in Firestore, never in this repo.
-- Errors from `/api/smoke` return a generic message; details go to the server log only.
+- Errors return a generic message; details go to the server log only.
+- MCP tokens are hashed; `run_log` redacts secret-looking keys (password, token, otp, code…) before storing.
 
 ## License
 
