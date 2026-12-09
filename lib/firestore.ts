@@ -4,7 +4,8 @@ import { getFirestore, type Firestore } from "firebase-admin/firestore";
 let db: Firestore | undefined;
 
 function requireEnv(name: string): string {
-  const value = process.env[name];
+  // Values pasted into dashboards often carry a trailing newline or spaces.
+  const value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing environment variable ${name}`);
   return value;
 }
