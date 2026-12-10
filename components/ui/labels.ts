@@ -13,3 +13,16 @@ export function eventTitle(e: Pick<JobEvent, "type" | "to">, t: Dict): string {
 export function kindLabel(kind: string, t: Dict): string {
   return (RUN_KINDS as readonly string[]).includes(kind) ? t.kinds[kind as (typeof RUN_KINDS)[number]] : kind;
 }
+
+/** Site status from Firestore → a known bucket for the chip. */
+export function siteStatusBucket(status: string): "ok" | "partial" | "blocked" | "unknown" {
+  const s = status.toLowerCase();
+  if (s === "ok" || s === "works") return "ok";
+  if (s === "blocked" || s === "off") return "blocked";
+  if (s === "unknown" || !s) return "unknown";
+  return "partial";
+}
+
+export function siteStatusClass(bucket: ReturnType<typeof siteStatusBucket>): string {
+  return bucket === "ok" ? "chip outline" : bucket === "blocked" ? "chip dark" : bucket === "partial" ? "chip" : "chip neutral";
+}
