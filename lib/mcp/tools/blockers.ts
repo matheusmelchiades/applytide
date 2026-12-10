@@ -1,44 +1,32 @@
-import { FieldValue } from "firebase-admin/firestore";
+import "server-only";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getDb } from "@/lib/firestore";
+import { addBlocker, markBlockerDone } from "@/lib/data/blockers";
+import { requireRun } from "@/lib/data/runs";
 import type { Agent } from "../auth";
-import { ok, safe, ToolError } from "../tool";
-import { requireRun } from "../records";
+import { ok, requireWrite, safe, ToolError } from "../tool";
 
 export function registerBlockerTools(server: McpServer, agent: Agent) {
-  const db = getDb();
+  const { uid } = agent;
 
   server.registerTool(
     "blocker_add",
     {
       description:
-        "Add an item to Matt's 'Needs you' list when only he can continue: password, CAPTCHA, verification code, terms of use, video, personal question.",
+        "Add an item to the user's 'Needs you' list when only they can continue: password, CAPTCHA, verification code, terms of use, video, personal question.",
       inputSchema: {
         run_id: z.string(),
-        what: z.string().describe("What Matt has to do, in one sentence"),
+        what: z.string().max(1000).describe("What the user has to do, in one sentence"),
         job_id: z.string().optional(),
-        link: z.string().url().optional(),
+        link: z.string().url().max(2000).optional(),
         due_date: z.string().date().optional().describe("YYYY-MM-DD, only if the site states a deadline"),
       },
     },
     safe("blocker_add", async ({ run_id, what, job_id, link, due_date }) => {
-      await requireRun(run_id);
-      if (job_id && !(await db.collection("jobs").doc(job_id).get()).exists) {
-        throw new ToolError(`Job ${job_id} not found.`);
-      }
-      const ref = await db.collection("blockers").add({
-        what,
-        jobId: job_id ?? null,
-        link: link ?? null,
-        dueDate: due_date ?? null,
-        status: "open",
-        runId: run_id,
-        createdBy: agent.name,
-        createdAt: FieldValue.serverTimestamp(),
-        doneAt: null,
-      });
-      return ok({ blocker_id: ref.id });
+      requireWrite(agent);
+      await requireRun(uid, run_id);
+      const id = await addBlocker(uid, { runId: run_id, what, jobId: job_id, link, dueDate: due_date }, agent.name);
+      return ok({ blocker_id: id });
     }),
   );
 
@@ -46,21 +34,13 @@ export function registerBlockerTools(server: McpServer, agent: Agent) {
     "blocker_done",
     {
       description: "Mark a 'Needs you' item as done.",
-      inputSchema: { blocker_id: z.string(), note: z.string().optional() },
+      inputSchema: { blocker_id: z.string(), note: z.string().max(1000).optional() },
     },
     safe("blocker_done", async ({ blocker_id, note }) => {
-      const ref = db.collection("blockers").doc(blocker_id);
-      const snap = await ref.get();
-      if (!snap.exists) throw new ToolError(`Blocker ${blocker_id} not found.`);
-      if (snap.get("status") === "done") return ok({ blocker_id, status: "done", changed: false });
-
-      await ref.update({
-        status: "done",
-        doneAt: FieldValue.serverTimestamp(),
-        doneBy: agent.name,
-        doneNote: note ?? null,
-      });
-      return ok({ blocker_id, status: "done", changed: true });
+      requireWrite(agent);
+      const res = await markBlockerDone(uid, blocker_id, agent.name, note ?? null);
+      if (!res.ok) throw new ToolError(`Blocker ${blocker_id} not found.`);
+      return ok({ blocker_id, status: "done", changed: res.changed });
     }),
   );
 }
