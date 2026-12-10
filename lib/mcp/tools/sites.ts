@@ -7,7 +7,9 @@ import { ok, safe } from "../tool";
 import { siteKey } from "../util";
 import { requireRun } from "../records";
 
-export const LEARNING_KINDS = ["field", "block", "tip"] as const;
+import { LEARNING_KINDS } from "@/lib/domain";
+
+export { LEARNING_KINDS };
 
 /**
  * The playbook an agent reads before opening a site: access, status,

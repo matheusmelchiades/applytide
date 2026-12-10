@@ -7,7 +7,9 @@ import { ok, safe, ToolError } from "../tool";
 import { normalizeText, urlKey } from "../util";
 import { requireRun } from "../records";
 
-export const STAGES = ["queued", "applied", "screening", "interview", "offer", "stale", "closed"] as const;
+import { STAGES } from "@/lib/domain";
+
+export { STAGES };
 
 function summary(id: string, d: FirebaseFirestore.DocumentData) {
   return {
