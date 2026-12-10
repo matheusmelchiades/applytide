@@ -33,6 +33,9 @@ export function paginate<T>(all: T[], page: number, size = PAGE_SIZE): Page<T> {
   return { items, page: current, pages, total: all.length, from: all.length ? start + 1 : 0, to: start + items.length };
 }
 
+/** A problem the caller can act on (missing record, bad input). Its message is safe to show to an agent. */
+export class DataError extends Error {}
+
 /** Log the details, throw something generic. */
 export function fail(where: string, error: unknown): never {
   console.error(`${where} failed`, error);

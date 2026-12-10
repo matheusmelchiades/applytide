@@ -9,8 +9,15 @@ export const LOG_LEVELS = ["info", "warn", "block", "error"] as const;
 export const RUN_RESULTS = ["ok", "blocked", "error"] as const;
 export const LEARNING_KINDS = ["field", "block", "tip"] as const;
 
-/** Writes made from the control app are recorded with this actor. */
-export const OWNER_ACTOR = "matt";
+/** Writes made by the signed-in user in the control app are recorded with this actor. */
+export const USER_ACTOR = "user";
+
+/** MCP token access: read-write, or read-only. A missing value means "rw". */
+export const AGENT_ACCESS = ["rw", "ro"] as const;
+export type AgentAccess = (typeof AGENT_ACCESS)[number];
+
+/** The only tools a read-only token may call. */
+export const READ_ONLY_TOOLS = ["profile_get", "answer_find", "site_get", "job_find", "run_get"] as const;
 
 export function isStage(value: unknown): value is Stage {
   return typeof value === "string" && (STAGES as readonly string[]).includes(value);

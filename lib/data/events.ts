@@ -1,7 +1,6 @@
 import "server-only";
 import type { DocumentData } from "firebase-admin/firestore";
-import { requireOwner } from "@/lib/auth/session";
-import { getDb } from "@/lib/firestore";
+import { userCol } from "./db";
 import { fail, iso, ms, str } from "./util";
 
 export type JobEvent = {
@@ -31,10 +30,9 @@ function toEvent(id: string, d: DocumentData): JobEvent {
 }
 
 /** A job's timeline, oldest first. */
-export async function jobEvents(jobId: string): Promise<JobEvent[]> {
-  await requireOwner();
+export async function jobEvents(uid: string, jobId: string): Promise<JobEvent[]> {
   try {
-    const snap = await getDb().collection("events").where("jobId", "==", jobId).get();
+    const snap = await userCol(uid, "events").where("jobId", "==", jobId).get();
     return snap.docs.map((d) => toEvent(d.id, d.data())).sort((a, b) => ms(a.at) - ms(b.at));
   } catch (error) {
     fail("jobEvents", error);
@@ -42,10 +40,9 @@ export async function jobEvents(jobId: string): Promise<JobEvent[]> {
 }
 
 /** Latest events across all jobs (single-field order, no composite index). */
-export async function recentEvents(limit = 8): Promise<JobEvent[]> {
-  await requireOwner();
+export async function recentEvents(uid: string, limit = 8): Promise<JobEvent[]> {
   try {
-    const snap = await getDb().collection("events").orderBy("at", "desc").limit(limit).get();
+    const snap = await userCol(uid, "events").orderBy("at", "desc").limit(limit).get();
     return snap.docs.map((d) => toEvent(d.id, d.data()));
   } catch (error) {
     fail("recentEvents", error);
