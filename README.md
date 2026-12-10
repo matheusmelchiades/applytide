@@ -2,7 +2,7 @@
 
 AI job-search agent and its control app. The agent applies and tracks every application through an MCP server; the app shows what it did and hands off to you only when it needs a human.
 
-> Work in progress. The MCP server is in place; the control app comes next.
+> Work in progress. The MCP server is in place; the control app is being built screen by screen.
 
 ## Stack
 
@@ -60,6 +60,37 @@ npx firebase-tools emulators:start --only firestore --project demo-applytide
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run build && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm start
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 MCP_URL=http://localhost:3000/api/mcp npm run test:mcp
 ```
+
+## Control app
+
+The web app is for one person: only the Google account in `OWNER_EMAIL` can sign in.
+
+- Google sign-in runs with Firebase Auth in the browser. The ID token is sent once to a server action, which checks the account and sets an httpOnly `__session` cookie made with `firebase-admin` (`createSessionCookie`). Any other account sees "denied" and gets no cookie.
+- Every page and server action verifies that cookie on the server (`lib/auth/session.ts`). `proxy.ts` only redirects visitors without a cookie to `/login`.
+- `/api/mcp` keeps its bearer tokens and `/api/health` stays public.
+- English first; the EN | PT switch is stored in a `lang` cookie.
+
+### Run it locally
+
+```bash
+npx firebase-tools emulators:start --only firestore,auth --project demo-applytide
+```
+
+Create `.env.local` (git-ignored) with fake emulator values:
+
+```bash
+FIREBASE_PROJECT_ID=demo-applytide
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+OWNER_EMAIL=owner@example.com
+NEXT_PUBLIC_FIREBASE_API_KEY=demo-key
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-applytide.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-applytide
+NEXT_PUBLIC_FIREBASE_APP_ID=demo-app
+NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+```
+
+Then `npm run dev` and sign in on `/login` with the emulator's fake Google account `owner@example.com`.
 
 ## Smoke test endpoints
 
