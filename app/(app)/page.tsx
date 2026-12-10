@@ -3,15 +3,17 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { DoneButton } from "@/components/ui/done-button";
 import { Empty, ExternalLink, PageHeader, Pager, ResultChip, Section, withParams } from "@/components/ui/bits";
-import { eventTitle } from "@/components/ui/labels";
+import { eventTitle, actorLabel } from "@/components/ui/labels";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { openBlockers, type Blocker } from "@/lib/data/blockers";
 import { recentEvents, type JobEvent } from "@/lib/data/events";
 import { jobNames } from "@/lib/data/jobs";
 import { runsNeedingLook } from "@/lib/data/runs";
+import { getWorkspace } from "@/lib/data/users";
 import { paginate } from "@/lib/data/util";
 import { daysUntil, fmtDate, fmtDueDate, fmtLongDate } from "@/lib/format";
 import type { Dict } from "@/lib/i18n/dictionaries";
+import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { fmt, type Lang } from "@/lib/i18n/types";
 
@@ -29,11 +31,12 @@ async function Inbox({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const sp = await searchParams;
   const filter: Filter = sp.f === "deadline" || sp.f === "other" ? sp.f : "all";
   const pageNo = Number(sp.page ?? 1);
+  const { uid } = await requireUser();
   const { lang, t } = await getDict();
   await io(); // dates below depend on the current time
 
-  const [blockers, runs, events] = await Promise.all([openBlockers(), runsNeedingLook(), recentEvents(8)]);
-  const names = await jobNames([...blockers.map((b) => b.jobId), ...runs.map((r) => r.jobId), ...events.map((e) => e.jobId)]);
+  const [blockers, runs, events, workspace] = await Promise.all([openBlockers(uid), runsNeedingLook(uid), recentEvents(uid, 8), getWorkspace(uid)]);
+  const names = await jobNames(uid, [...blockers.map((b) => b.jobId), ...runs.map((r) => r.jobId), ...events.map((e) => e.jobId)]);
 
   const withDue = blockers.filter((b) => b.dueDate);
   const without = blockers.filter((b) => !b.dueDate);
@@ -60,6 +63,14 @@ async function Inbox({ searchParams }: { searchParams: PageProps<"/">["searchPar
   return (
     <>
       <PageHeader label={fmtLongDate(new Date(), lang)} title={headline} lead={t.inbox.lead} />
+      {(!workspace.hasProfile || workspace.agents === 0) && (
+        <div className="notice" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "space-between" }}>
+          <span>{t.inbox.setup}</span>
+          <Link href="/welcome" className="go">
+            {t.inbox.setupLink} →
+          </Link>
+        </div>
+      )}
       <div className="grid">
         <section className="col" aria-label={t.inbox.title}>
           <nav className="tabs" aria-label={t.inbox.filter}>
@@ -146,7 +157,7 @@ function EventRow({ e, job, t, lang }: { e: JobEvent; job?: { title: string; com
         <span className="t">{job ? `${job.company} · ${job.title}` : eventTitle(e, t)}</span>
         <span className="s">
           {eventTitle(e, t)}
-          {e.actor ? ` · ${e.actor}` : ""}
+          {e.actor ? ` · ${actorLabel(e.actor, t)}` : ""}
           {e.note ? ` — ${e.note}` : ""}
         </span>
       </span>
@@ -182,7 +193,7 @@ function HandoffCard({ b, hot, job, t, lang }: { b: Blocker; hot: boolean; job?:
         </div>
       )}
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 2 }}>
-        <span className="mono src">{b.createdBy ? fmt(t.inbox.from, { agent: b.createdBy }) : ""}</span>
+        <span className="mono src">{b.createdBy ? fmt(t.inbox.from, { agent: actorLabel(b.createdBy, t) }) : ""}</span>
         <span className="actions">
           {b.jobId && (
             <Link className={hot ? "go on-dark" : "go"} href={`/jobs/${b.jobId}`}>

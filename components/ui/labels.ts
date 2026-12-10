@@ -1,5 +1,5 @@
 import type { JobEvent } from "@/lib/data/events";
-import { isStage, RUN_KINDS } from "@/lib/domain";
+import { isStage, RUN_KINDS, USER_ACTOR } from "@/lib/domain";
 import type { Dict } from "@/lib/i18n/dictionaries";
 import { fmt } from "@/lib/i18n/types";
 
@@ -25,4 +25,10 @@ export function siteStatusBucket(status: string): "ok" | "partial" | "blocked" |
 
 export function siteStatusClass(bucket: ReturnType<typeof siteStatusBucket>): string {
   return bucket === "ok" ? "chip outline" : bucket === "blocked" ? "chip dark" : bucket === "partial" ? "chip" : "chip neutral";
+}
+
+/** Who made a change: "You" for the signed-in user's own edits, else the agent's name. */
+export function actorLabel(actor: string | null | undefined, t: Dict): string {
+  if (!actor) return "";
+  return actor === USER_ACTOR ? t.common.you : actor;
 }

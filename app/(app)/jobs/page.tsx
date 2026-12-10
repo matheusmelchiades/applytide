@@ -9,6 +9,7 @@ import { paginate } from "@/lib/data/util";
 import { isStage, STAGES, type Stage } from "@/lib/domain";
 import { daysSince, fmtDate } from "@/lib/format";
 import type { Dict } from "@/lib/i18n/dictionaries";
+import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { fmt, type Lang } from "@/lib/i18n/types";
 import { PipelineFilters } from "./filters";
@@ -32,9 +33,10 @@ function one(v: string | string[] | undefined): string {
 
 async function Jobs({ searchParams }: { searchParams: PageProps<"/jobs">["searchParams"] }) {
   const sp = await searchParams;
+  const { uid } = await requireUser();
   const { lang, t } = await getDict();
   await io();
-  const all = await listJobs();
+  const all = await listJobs(uid);
 
   const q = one(sp.q).slice(0, 100);
   const ch = one(sp.ch);

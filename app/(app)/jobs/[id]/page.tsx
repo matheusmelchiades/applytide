@@ -5,16 +5,18 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DoneButton } from "@/components/ui/done-button";
 import { Empty, ExternalLink, ResultChip, StageChip, Stars } from "@/components/ui/bits";
-import { eventTitle } from "@/components/ui/labels";
+import { actorLabel, eventTitle } from "@/components/ui/labels";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { answersUsedOn } from "@/lib/data/answers";
 import { jobBlockers, type Blocker } from "@/lib/data/blockers";
 import { jobEvents } from "@/lib/data/events";
 import { getJob } from "@/lib/data/jobs";
+import { USER_ACTOR } from "@/lib/domain";
 import { jobRuns } from "@/lib/data/runs";
 import { daysSince, fmtDate, fmtDateTime, fmtDueDate } from "@/lib/format";
 import type { Dict } from "@/lib/i18n/dictionaries";
+import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { fmt, type Lang } from "@/lib/i18n/types";
 import { StageForm } from "./stage-form";
@@ -31,11 +33,12 @@ export default function JobPage({ params }: PageProps<"/jobs/[id]">) {
 
 async function JobDetail({ params }: { params: PageProps<"/jobs/[id]">["params"] }) {
   const { id } = await params;
+  const { uid } = await requireUser();
   const { lang, t } = await getDict();
   await io();
-  const job = await getJob(id);
+  const job = await getJob(uid, id);
   if (!job) notFound();
-  const [events, blockers, answers, runs] = await Promise.all([jobEvents(id), jobBlockers(id), answersUsedOn(id), jobRuns(id)]);
+  const [events, blockers, answers, runs] = await Promise.all([jobEvents(uid, id), jobBlockers(uid, id), answersUsedOn(uid, id), jobRuns(uid, id)]);
 
   const open = blockers.filter((b) => b.status === "open");
   const first = open[0];
@@ -235,7 +238,7 @@ function Timeline({ events, t, lang }: { events: Awaited<ReturnType<typeof jobEv
             <div style={{ paddingBottom: 16 }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                 <span className="t">{eventTitle(e, t)}</span>
-                {e.actor && <span className={e.actor === "matt" ? "chip" : "chip outline"}>{e.actor}</span>}
+                {e.actor && <span className={e.actor === USER_ACTOR ? "chip" : "chip outline"}>{actorLabel(e.actor, t)}</span>}
                 <span className="mono muted" style={{ fontSize: 10.5 }}>
                   {fmtDateTime(e.at, lang)}
                 </span>
@@ -268,7 +271,7 @@ function Blockers({ list, t, lang }: { list: Blocker[]; t: Dict; lang: Lang }) {
             <span className={b.status === "done" ? "chip ok" : b.dueDate ? "chip dark" : "chip"}>
               {b.status === "done" ? t.actions.done : b.dueDate ? t.inbox.deadline : t.inbox.other}
             </span>
-            <span className="mono when">{b.status === "done" ? fmt(t.job.doneBy, { who: b.doneBy ?? "—" }) : blockerWhen(b, t, lang)}</span>
+            <span className="mono when">{b.status === "done" ? fmt(t.job.doneBy, { who: actorLabel(b.doneBy, t) || "—" }) : blockerWhen(b, t, lang)}</span>
           </div>
           <h3 className="title" style={{ margin: 0, fontSize: 15 }}>
             {b.what}

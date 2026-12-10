@@ -5,13 +5,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DoneButton } from "@/components/ui/done-button";
 import { Empty, ExternalLink, Section, StageChip, withParams } from "@/components/ui/bits";
-import { siteStatusBucket, siteStatusClass } from "@/components/ui/labels";
+import { siteStatusBucket, siteStatusClass, actorLabel } from "@/components/ui/labels";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { openBlockers } from "@/lib/data/blockers";
 import { listJobs } from "@/lib/data/jobs";
 import { blockersBySite } from "@/lib/data/site-usage";
 import { cleanSiteKey, getSite } from "@/lib/data/sites";
 import { fmtDate, fmtDueDate } from "@/lib/format";
+import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { fmt } from "@/lib/i18n/types";
 import { LearningItem } from "./learning-item";
@@ -30,6 +31,7 @@ const JOBS_SHOWN = 10;
 
 async function Playbook({ params }: { params: PageProps<"/sources/[site]">["params"] }) {
   const { site: raw } = await params;
+  const { uid } = await requireUser();
   const { lang, t } = await getDict();
   let decoded = "";
   try {
@@ -40,7 +42,7 @@ async function Playbook({ params }: { params: PageProps<"/sources/[site]">["para
   const key = cleanSiteKey(decoded);
   if (!key) notFound();
   await io();
-  const [found, jobs, blockers] = await Promise.all([getSite(key), listJobs(), openBlockers()]);
+  const [found, jobs, blockers] = await Promise.all([getSite(uid, key), listJobs(uid), openBlockers(uid)]);
   if (!found) notFound();
   const { site, learnings } = found;
 
@@ -149,7 +151,7 @@ async function Playbook({ params }: { params: PageProps<"/sources/[site]">["para
                   confirmed: t.playbook.confirmed,
                   unconfirmed: t.playbook.unconfirmedFlag,
                   suspect: fmt(t.playbook.suspect, { n: l.failures }),
-                  by: fmt(t.playbook.by, { who: l.updatedBy ?? l.createdBy ?? "" }) + (l.createdAt ? ` · ${fmtDate(l.createdAt, lang)}` : ""),
+                  by: fmt(t.playbook.by, { who: actorLabel(l.updatedBy ?? l.createdBy, t) }) + (l.createdAt ? ` · ${fmtDate(l.createdAt, lang)}` : ""),
                   evidence: t.playbook.evidence,
                   kind: t.playbook.kind,
                   text: t.playbook.text,

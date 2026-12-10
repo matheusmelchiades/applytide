@@ -9,6 +9,7 @@ import { openBlockers } from "@/lib/data/blockers";
 import { listJobs } from "@/lib/data/jobs";
 import { blockersBySite } from "@/lib/data/site-usage";
 import { listSites } from "@/lib/data/sites";
+import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { fmt } from "@/lib/i18n/types";
 
@@ -27,11 +28,12 @@ type Filter = (typeof FILTERS)[number];
 
 async function Sources({ searchParams }: { searchParams: PageProps<"/sources">["searchParams"] }) {
   const sp = await searchParams;
+  const { uid } = await requireUser();
   const { t } = await getDict();
   const q = (typeof sp.q === "string" ? sp.q : "").trim().toLowerCase().slice(0, 100);
   const f: Filter = (FILTERS as readonly string[]).includes(String(sp.f)) ? (sp.f as Filter) : "all";
 
-  const [{ sites, learnings }, jobs, blockers] = await Promise.all([listSites(), listJobs(), openBlockers()]);
+  const [{ sites, learnings }, jobs, blockers] = await Promise.all([listSites(uid), listJobs(uid), openBlockers(uid)]);
   const pending = blockersBySite(blockers, jobs);
   const rows = sites
     .map((s) => ({
