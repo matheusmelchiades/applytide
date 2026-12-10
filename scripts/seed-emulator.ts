@@ -1,12 +1,17 @@
 /**
- * Fill the Firestore emulator with obviously fictional data, for local UI work.
- * Refuses to run against anything but the emulator. Wipes the app collections first.
+ * Fill the Firestore emulator with two obviously fictional users, each with
+ * their own workspace under users/{uid}, for local UI work and isolation checks.
+ * Refuses to run against anything but the emulator. Wipes those users first.
+ * With FIREBASE_AUTH_EMULATOR_HOST set, also adds them to the Auth emulator
+ * (Google provider), so you can pick them in the emulator's sign-in popup.
  *
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run seed:emulator
  */
 import { createHash } from "node:crypto";
 import { Timestamp, type WriteBatch } from "firebase-admin/firestore";
-import { getDb } from "../lib/firestore";
+import { agentsCol, userCol, userRef, type UserCollection } from "../lib/data/db";
+import { getAdminAuth, getDb } from "../lib/firestore";
+import { USER_ACTOR } from "../lib/domain";
 import { keywords, normalizeText, urlKey } from "../lib/mcp/util";
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
@@ -14,7 +19,11 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) {
   process.exit(1);
 }
 
-const COLLECTIONS = ["profile", "answers", "sites", "site_learnings", "jobs", "events", "blockers", "runs", "run_logs", "agents"];
+// Fictional people; example.com never receives mail.
+const USERS = [
+  { uid: "demo-alex-0001", name: "Alex Example", email: "alex.example@example.com", jobs: 24 },
+  { uid: "demo-sam-0002", name: "Sam Sample", email: "sam.sample@example.com", jobs: 6 },
+];
 const NOW = Date.now();
 const DAY = 86_400_000;
 const at = (daysAgo: number, minutes = 0) => Timestamp.fromMillis(NOW - daysAgo * DAY + minutes * 60_000);
@@ -29,19 +38,32 @@ const STAGE_PLAN = ["queued", "queued", "queued", "applied", "applied", "applied
 
 async function wipe() {
   const db = getDb();
-  for (const name of COLLECTIONS) {
-    const snap = await db.collection(name).get();
-    for (let i = 0; i < snap.docs.length; i += 400) {
-      const batch = db.batch();
-      snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
+  for (const u of USERS) {
+    await db.recursiveDelete(userRef(u.uid));
+    const agents = await agentsCol().where("uid", "==", u.uid).get();
+    await Promise.all(agents.docs.map((d) => d.ref.delete()));
   }
 }
 
-async function main() {
+async function addAuthUsers() {
+  if (!process.env.FIREBASE_AUTH_EMULATOR_HOST) return;
+  const auth = getAdminAuth();
+  await auth.deleteUsers(USERS.map((u) => u.uid)).catch(() => {});
+  const res = await auth.importUsers(
+    USERS.map((u) => ({
+      uid: u.uid,
+      email: u.email,
+      emailVerified: true,
+      displayName: u.name,
+      providerData: [{ uid: `google-${u.uid}`, email: u.email, displayName: u.name, providerId: "google.com" }],
+    })),
+  );
+  if (res.failureCount) console.warn("Some Auth emulator users were not added", res.errors);
+}
+
+async function seedUser(u: (typeof USERS)[number]) {
   const db = getDb();
-  await wipe();
+  const col = (name: UserCollection) => userCol(u.uid, name);
   const batches: WriteBatch[] = [db.batch()];
   let ops = 0;
   const put = (ref: FirebaseFirestore.DocumentReference, data: Record<string, unknown>) => {
@@ -61,9 +83,10 @@ async function main() {
   ];
   const agentIds: Record<string, string> = {};
   for (const a of agents) {
-    const id = createHash("sha256").update(`seed-${a.name}-${Math.random()}`).digest("hex");
+    const id = createHash("sha256").update(`seed-${u.uid}-${a.name}-${Math.random()}`).digest("hex");
     agentIds[a.name] = id;
-    put(db.collection("agents").doc(id), {
+    put(agentsCol().doc(id), {
+      uid: u.uid,
       name: a.name,
       access: a.access,
       disabled: a.disabled === true,
@@ -72,20 +95,25 @@ async function main() {
     });
   }
 
-  put(db.collection("profile").doc("main"), {
-    name: "Test User",
+  put(userRef(u.uid), { email: u.email, name: u.name, createdAt: at(60), lastSeenAt: at(0.1) });
+
+  put(col("profile").doc("main"), {
+    name: u.name,
     headline: "Fictional software engineer for local testing",
-    email: "test.user@example.com",
+    email: u.email,
     phone: "+00 0000-0000",
     location: "Testville, Nowhere",
     timezone: "UTC",
     workAuthorization: "Remote only (fictional)",
-    salary: { expectation: "Fictional range", currency: "USD" },
+    rates: [
+      { label: "Default (contractor)", value: "USD 0,000/month (fictional)", note: "made up" },
+      { label: "Hourly", value: "USD 00/h (fictional)", note: "" },
+    ],
     noticePeriod: "2 weeks",
     links: { linkedin: "https://www.example.com/in/test-user", github: "https://github.example.com/test-user", portfolio: "https://test-user.example.com" },
     cvs: [
-      { name: "CV English", url: "https://files.example.com/cv-en.pdf", lang: "en" },
-      { name: "CV Português", url: "https://files.example.com/cv-pt.pdf", lang: "pt" },
+      { name: "CV English", url: "https://files.example.com/cv-en.pdf", note: "One column, for ATS forms (fictional)." },
+      { name: "CV Português", url: "https://files.example.com/cv-pt.pdf", note: "For Portuguese-language postings (fictional)." },
     ],
     years: { TypeScript: 6, React: 5, "Node.js": 6, PostgreSQL: 4, AWS: 2 },
     languages: ["English (fictional C1)", "Portuguese (native, fictional)"],
@@ -96,7 +124,7 @@ async function main() {
   // Sites and learnings
   const siteStatus = ["ok", "needs_you", "ok", "blocked", "unknown"];
   SITES.forEach((domain, i) => {
-    put(db.collection("sites").doc(domain), {
+    put(col("sites").doc(domain), {
       domain,
       kind: i === 4 ? "board" : "ats",
       status: siteStatus[i],
@@ -112,7 +140,7 @@ async function main() {
       { kind: "block", text: "A CAPTCHA appears after submitting; stop and add a blocker.", confirmed: false, failures: i === 3 ? 2 : 0 },
     ].slice(0, 1 + (i % 3) + (i === 3 ? 1 : 0));
     learnings.forEach((l, j) =>
-      put(db.collection("site_learnings").doc(), {
+      put(col("site_learnings").doc(), {
         siteId: domain,
         ...l,
         evidenceRunId: null,
@@ -124,17 +152,17 @@ async function main() {
 
   // Jobs, events, runs, logs, blockers
   const jobIds: string[] = [];
-  for (let i = 0; i < STAGE_PLAN.length; i++) {
+  for (let i = 0; i < u.jobs; i++) {
     const stage = STAGE_PLAN[i];
     const company = COMPANIES[i % COMPANIES.length];
     const title = ROLES[i % ROLES.length];
     const site = SITES[i % SITES.length];
     const url = `https://${site}/${normalizeText(company).replace(/ /g, "-")}/${1000 + i}`;
     const created = 2 + ((i * 7) % 45);
-    const jobRef = db.collection("jobs").doc();
+    const jobRef = col("jobs").doc();
     jobIds.push(jobRef.id);
     const applied = stage !== "queued";
-    const runRef = db.collection("runs").doc();
+    const runRef = col("runs").doc();
     const result = i % 7 === 3 ? "blocked" : i % 11 === 5 ? "error" : "ok";
 
     put(jobRef, {
@@ -177,7 +205,7 @@ async function main() {
     });
     const steps: [string, string, string, Record<string, unknown> | null][] = [
       ["info", "open_form", "Opened the application form", { url }],
-      ["info", "fill_fields", "Filled 8 fields from the profile", { name: "Test User", email: "test.user@example.com", password: "[redacted]" }],
+      ["info", "fill_fields", "Filled 8 fields from the profile", { name: u.name, email: u.email, password: "[redacted]" }],
       ["info", "upload_cv", "Uploaded CV English", { file: "cv-en.pdf" }],
       result === "ok"
         ? ["info", "submit", "Submitted; confirmation page shown", null]
@@ -186,7 +214,7 @@ async function main() {
           : ["error", "upload_cv", "Upload timed out after 2 tries", { tries: 2 }],
     ];
     steps.forEach(([level, step, message, data], j) =>
-      put(db.collection("run_logs").doc(), {
+      put(col("run_logs").doc(), {
         runId: runRef.id,
         at: at(created - 1, j + 1),
         level,
@@ -198,16 +226,16 @@ async function main() {
       }),
     );
 
-    put(db.collection("events").doc(), { jobId: jobRef.id, type: "created", actor: "claude-code", note: null, runId: runRef.id, at: at(created) });
+    put(col("events").doc(), { jobId: jobRef.id, type: "created", actor: "claude-code", note: null, runId: runRef.id, at: at(created) });
     if (applied) {
-      put(db.collection("events").doc(), { jobId: jobRef.id, type: "sent", from: "queued", to: "applied", actor: "claude-code", note: null, runId: runRef.id, at: at(created - 1, 7) });
+      put(col("events").doc(), { jobId: jobRef.id, type: "sent", from: "queued", to: "applied", actor: "claude-code", note: null, runId: runRef.id, at: at(created - 1, 7) });
     }
     if (!["queued", "applied"].includes(stage)) {
-      put(db.collection("events").doc(), { jobId: jobRef.id, type: "stage", from: "applied", to: stage, actor: i % 2 ? "matt" : "scheduled-sync", note: stage === "closed" ? "Fictional rejection email." : null, runId: null, at: at(Math.max(0, created - 3)) });
+      put(col("events").doc(), { jobId: jobRef.id, type: "stage", from: "applied", to: stage, actor: i % 2 ? USER_ACTOR : "scheduled-sync", note: stage === "closed" ? "Fictional rejection email." : null, runId: null, at: at(Math.max(0, created - 3)) });
     }
 
     if (stage === "queued" || result === "blocked" || stage === "interview") {
-      put(db.collection("blockers").doc(), {
+      put(col("blockers").doc(), {
         what:
           stage === "interview"
             ? `Record the video answer for ${company}`
@@ -226,13 +254,13 @@ async function main() {
     }
   }
   // A blocker without a job, and one already done.
-  put(db.collection("blockers").doc(), { what: "Confirm the passkey on talent.example-board.test", jobId: null, link: "https://talent.example-board.test/login", dueDate: null, status: "open", runId: null, createdBy: "scheduled-sync", createdAt: at(2), doneAt: null });
-  put(db.collection("blockers").doc(), { what: "Type the verification code sent by email", jobId: jobIds[3], link: null, dueDate: null, status: "done", runId: null, createdBy: "claude-code", createdAt: at(12), doneAt: at(11), doneBy: "matt" });
+  put(col("blockers").doc(), { what: "Confirm the passkey on talent.example-board.test", jobId: null, link: "https://talent.example-board.test/login", dueDate: null, status: "open", runId: null, createdBy: "scheduled-sync", createdAt: at(2), doneAt: null });
+  put(col("blockers").doc(), { what: "Type the verification code sent by email", jobId: jobIds[3], link: null, dueDate: null, status: "done", runId: null, createdBy: "claude-code", createdAt: at(12), doneAt: at(11), doneBy: USER_ACTOR });
 
   // A search run with no job.
-  const searchRun = db.collection("runs").doc();
+  const searchRun = col("runs").doc();
   put(searchRun, { kind: "search", site: SITES[4], jobId: null, skillVersion: "search@0.2", agent: "scheduled-sync", agentId: agentIds["scheduled-sync"], startedAt: at(0.2), finishedAt: at(0.2, 3), result: "ok", summary: "Found 3 new postings, 1 already tracked." });
-  put(db.collection("run_logs").doc(), { runId: searchRun.id, at: at(0.2, 1), level: "info", step: "search", message: "Searched for remote TypeScript roles", data: { query: "typescript remote" }, screenshotUrl: null, agent: "scheduled-sync" });
+  put(col("run_logs").doc(), { runId: searchRun.id, at: at(0.2, 1), level: "info", step: "search", message: "Searched for remote TypeScript roles", data: { query: "typescript remote" }, screenshotUrl: null, agent: "scheduled-sync" });
 
   // Answers
   const answers = [
@@ -245,7 +273,7 @@ async function main() {
   ];
   answers.forEach((x, i) => {
     const used = jobIds.filter((_, j) => (j + i) % 4 === 0).slice(0, 3);
-    put(db.collection("answers").doc(), {
+    put(col("answers").doc(), {
       question: x.q,
       answer: x.a,
       keywords: keywords(x.q),
@@ -253,7 +281,7 @@ async function main() {
       confirmed: x.confirmed,
       usedCount: used.length,
       usedInJobs: used,
-      createdBy: i % 2 ? "claude-code" : "matt",
+      createdBy: i % 2 ? "claude-code" : USER_ACTOR,
       runId: null,
       createdAt: at(30 - i),
       updatedAt: at(10 - i),
@@ -261,7 +289,13 @@ async function main() {
   });
 
   for (const b of batches) await b.commit();
-  console.log(`Seeded ${STAGE_PLAN.length} fictional jobs, ${SITES.length} sites, ${answers.length} answers and ${agents.length} agents.`);
+  console.log(`Seeded ${u.name} (${u.uid}): ${u.jobs} jobs, ${SITES.length} sites, ${answers.length} answers, ${agents.length} agents.`);
+}
+
+async function main() {
+  await wipe();
+  for (const u of USERS) await seedUser(u);
+  await addAuthUsers();
 }
 
 main().then(
