@@ -1,4 +1,4 @@
-/* Design tokens from the ApplyTide canvas ("Matt Personal" design system). */
+/* Design tokens from the ApplyTide design canvas. */
 :root {
   --surface: #ffffff;
   --panel: #14212b;
@@ -1290,4 +1290,43 @@ details[open] > summary .chev {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+/* Radio rows (agent access) */
+.radio-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.radio-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+/* Welcome */
+.welcome-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (min-width: 1024px) {
+  .welcome-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.step-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
 }
