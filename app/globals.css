@@ -1330,3 +1330,69 @@ details[open] > summary .chev {
   align-items: center;
   gap: 10px;
 }
+
+/* Profile */
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+@media (min-width: 1024px) {
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.todo-panel {
+  background: var(--accent-soft);
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+.kv {
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+  align-items: baseline;
+}
+.kv:last-child {
+  border-bottom: 0;
+}
+.kv > :first-child {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.kv > :last-child {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 120px) minmax(0, 1fr) 48px;
+  gap: 12px;
+  align-items: center;
+  padding: 7px 0;
+  font-size: 12.5px;
+}
+.bar {
+  height: 8px;
+  background: var(--accent-soft);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar > span {
+  display: block;
+  height: 8px;
+  background: var(--accent);
+}
+.cv-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
