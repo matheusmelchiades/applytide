@@ -1,105 +1,164 @@
 # ApplyTide
 
-**The operations layer for an AI job-search agent.** The agent searches, applies and follows up through an MCP server; a control app shows everything it did and hands off to you only when a human is needed.
+**An open-source AI assistant that helps you apply to jobs, keeps track of every application, and tells you when it needs you. Everything it sends is true and comes from your own information.**
 
-> Work in progress. The MCP server and the control app are running. Real usage metrics will be published here once the system has been measuring for long enough. Until then, there are no numbers in this README that the system didn't produce.
-
-- [Why I built it](#why-i-built-it)
-- [Mapping the process before automating it](#mapping-the-process-before-automating-it)
-- [Before and after](#before-and-after)
-- [How it works](#how-it-works)
-- [What this project is (and isn't)](#what-this-project-is-and-isnt)
-- [Status and roadmap](#status-and-roadmap)
-- [Setup and internals](docs/setup.md)
+> Work in progress. It's running, and results will be shared here once there is real data. No numbers in this page are made up.
 
 ---
 
-## Why I built it
+## In 30 seconds
 
-In October 2026 my contract ended after four years building a multi-provider, multi-country messaging service (email, Slack, WhatsApp, SMS). I started looking for a remote full-stack role and leaned on Claude to help me apply.
+- **Where it started:** in a few weeks of job hunting I applied on more than 10 different websites. I lost track of where each one stood, kept typing the same information into every new platform, and missed things that only I could do.
+- **What it is:** an AI assistant that does the repetitive part of applying, writes down everything it does in one place, and stops to ask you whenever a decision or a personal answer is needed.
+- **Who it's for:** anyone looking for a job. It's free and open source, and each person gets their own private space.
+- **What it is not:** a tool to send hundreds of applications or to cut corners. It only uses information you gave and approved, and it never makes anything up.
+- **Why I built it this way:** it's the same job a *Forward Deployed Engineer* does for a company: take a real process, understand where it hurts, and put AI to work in it safely, with people in control.
 
-In about ten weeks I sent around **115 applications across more than 10 platforms**. Only one of them reached an interview. The problem wasn't effort. It was that the process had no system behind it:
+## My story
 
-- **No view of the whole.** I couldn't tell which stage each application was in, or which ones had gone cold.
-- **Every site is different,** and what I learned about one (this ATS blocks submission, that one requires a GitHub link, another asks for an English test) was lost between sessions.
-- **Inconsistent answers.** Different platforms got slightly different versions of me: a wrong city here, an inflated "years of X" there, an old CV somewhere else.
-- **Failures left no trace.** When something broke, the reason lived only in a chat log.
-- **What only I could do got buried.** A video interview with a deadline sat in the same pile as everything else.
+Late in 2026 I started looking for a new remote role as a full-stack developer. Like most people, I applied a lot, on many different job sites.
 
-I'm also aiming for **Forward Deployed Engineer** and AI engineering roles, where the job is to make an AI agent work inside someone's real, messy process. So instead of a bot that fires off more applications, I treated my own job search as the client and built what an FDE would build: clear tools for the agent, knowledge that improves with every run, logs that close the debugging loop, and a hard line between what the agent does and what a person decides.
+The volume wasn't the hard part. The hard part was that every platform worked differently, I had to sign up and type my whole profile again on each one, and I had no single place to see what was happening. Applications went quiet and I didn't notice.
 
-## Mapping the process before automating it
+I could have looked for a way to send more applications, faster. I didn't want that: it's not fair to the people reading them, and it's not who I want to be as an engineer. So I did what I'd do for a client. I mapped the process, found where it hurt, and built a system that keeps the search organized and honest, with AI doing the repetitive work.
 
-Before writing code I described the process with four questions: what goes in, what comes out, who does it today and what hurts. The process is **"apply to a remote job"**.
+It started with my problem, but I'm not the only one living it. So from the first line of code I built it to be shared: open source, with accounts, so anyone can use it with their own information.
+
+I'm also aiming for *Forward Deployed Engineer* and AI engineering roles. This project is my way of showing, with a real problem I'm living right now, that I can take a messy process and put AI to work in it responsibly.
+
+## Built to share
+
+- **Free and open source** (MIT license). Anyone can use it, study it or run their own copy.
+- **Your own private space.** Sign in with Google and you get an empty workspace. Nobody else sees your profile, jobs or answers.
+- **Works with the AI you already use.** It connects to any assistant that speaks the open MCP standard, such as Claude.
+- **Your data stays out of the code.** Personal information lives in your account, never in this repository.
+
+## Honest by design
+
+ApplyTide is a tracking and assistance system, not a shortcut.
+
+- **Only your real information.** Every answer comes from your profile and the answers you approved. If a question has no approved answer, the assistant drafts one, marks it as unconfirmed, and waits for you.
+- **Nothing made up.** No invented experience, numbers or skills. You keep a list of things you never claim, and the assistant follows it.
+- **No getting around the rules.** Security checks, passwords and terms of use are always done by you. The assistant doesn't bypass them.
+- **Every action is recorded.** You can see exactly what was sent on your behalf, where, and when.
+
+## The problem
+
+Looking for a job is a process, but most of us run it without a system. This is what it looked like for me:
+
+| What happened | Why it hurt |
+| --- | --- |
+| Applications spread across 10+ websites | I couldn't see where each one stood, or which ones needed a follow-up |
+| Every new platform meant learning how it works and typing my whole profile again | The same work over and over, even for things I had already filled in elsewhere |
+| I answered the same questions on every site | Small differences crept in (a wrong city, an old CV) |
+| When something failed, nobody wrote down why | The same error could happen again |
+| Some steps only I can do (a video, a password) | They got lost among everything else |
+
+## The idea
+
+Instead of applying *faster*, apply *better*: one place that knows every application, an assistant that does the repetitive work, and a clear line for what stays with you.
+
+```mermaid
+flowchart LR
+  J[A job you want] --> A[AI assistant<br/>fills in and sends<br/>the application]
+  A --> T[(One tracker<br/>with every application)]
+  A -- "needs a decision<br/>or a personal answer" --> Y((You))
+  Y --> T
+  T --> V[You always know<br/>where each one stands]
+```
+
+## What it does, and what stays with you
+
+| The assistant does | You always do |
+| --- | --- |
+| Checks if you already applied | Passwords and security checks |
+| Fills in the form with your approved answers | Accept terms of use |
+| Sends the application | Record videos |
+| Writes down every step | Answer personal questions |
+| Remembers how each website works | Approve any new answer before it's reused |
+| | Decide on interviews and offers |
+
+When the assistant hits something on your side, it doesn't guess. It puts it in a **"Needs you"** list with what's needed, the link and the deadline, and moves on to the next job.
+
+## How I approached it
+
+Before building anything, I described the process the way I would for a client: **what goes in, what comes out, who does it, and what hurts.**
 
 ```mermaid
 mindmap
   root((Apply to a<br/>remote job))
-    INPUT
-      Job link from any board or ATS
-      Profile: right CV, contact, years per tech, standard answers
-      Rules: what I never claim, no invented numbers
-      Access to each platform
-    OUTPUT
-      Application sent and tracked, never duplicated
-      Or a clear blocker for the human: what, link, deadline
-      Follow-up: replies move the job to the next stage
-    WHO DOES
-      Before: me, with Claude in scattered chats
-      Now: the agent through the MCP server
-      Always the human: passwords, CAPTCHAs, terms, videos, personal questions, accepting an offer
-    PAIN
-      Volume across 10+ platforms
-      No view of the whole pipeline
-      Site knowledge lost between sessions
+    What goes in
+      The job link
+      My profile and CV
+      My rules: never claim what I haven't done
+      Access to each website
+    What comes out
+      Application sent and tracked
+      Or a clear task for me
+      Replies move it to the next step
+    Who does it
+      Before: me, by hand
+      Now: the assistant
+      Always me: personal and final decisions
+    What hurts
+      Too many websites
+      No overview
+      Lessons forgotten
       Inconsistent answers
-      Errors with no trace
-      Human tasks buried
+      Errors without a reason
+      My tasks buried
 ```
 
-Then I broke it into sub-processes, each with the same four questions:
+Then I split it into three smaller steps, each with the same questions:
 
-| Sub-process | Input | Output | Who does it | Pain |
+| Step | What goes in | What comes out | Who does it | What hurts |
 | --- | --- | --- | --- | --- |
-| **Search** | Platforms, filters (remote, hires from Brazil, JS/TS stack) | Jobs worth applying to, with fit and weak points | Agent; human approves the criteria | Same job on several sites; hidden filters |
-| **Apply** | Job + profile + the site's playbook | Application sent, or a blocker for the human | Agent; human solves CAPTCHA, password, video | Every site differs; inconsistent answers; no trace of errors |
-| **Follow up** | Inbox replies, 21-day cold window | Stage updated, stale jobs flagged, follow-ups | Daily sync (planned); human replies and interviews | No view of the whole; deadlines lost in the noise |
+| **Find jobs** | Job sites and my filters (remote, hires from Brazil, my tech stack) | A list of jobs worth applying to | Assistant; I approve the filters | The same job on many sites |
+| **Apply** | The job, my profile and what's known about the site | Application sent, or a task for me | Assistant; I handle security checks and videos | Every site is different |
+| **Follow up** | Replies by email | Each application in the right step | Assistant (planned); I reply and interview | No overview; deadlines get lost |
 
-## Before and after
+## What it shows about how I work
 
-```mermaid
-flowchart LR
-  subgraph Before["Before: scattered chats"]
-    direction TB
-    B1[Find a job] --> B2[Ask Claude in a new chat]
-    B2 --> B3[Fill the form by hand or with help]
-    B3 --> B4{Worked?}
-    B4 -- yes --> B5[Maybe note it in a doc]
-    B4 -- no --> B6[Reason stays in the chat]
-    B5 --> B7[(3 docs + chat history)]
-    B6 --> B7
-  end
+| Skill | Where it shows up |
+| --- | --- |
+| Understanding a process before automating it | The map above, done before any code |
+| Building AI that people can trust | It never invents answers, and anything new waits for the person's approval |
+| Building for others, not just for me | Open source and multi-user from the start, each person's data kept apart |
+| Keeping people in control | Clear list of what only a human does |
+| Making problems visible | Every step is recorded, so errors can be explained and fixed |
+| Improving over time | What it learns about each website is reused next time |
 
-  subgraph After["After: ApplyTide"]
-    direction TB
-    A1[Job link] --> A2[Agent checks: already tracked?]
-    A2 --> A3[Loads profile + site playbook]
-    A3 --> A4[Applies, logging every step]
-    A4 --> A5{Result}
-    A5 -- ok --> A6[Stage: applied]
-    A5 -- needs a human --> A7[Blocker in 'Needs you']
-    A5 -- error --> A8[Run log, debuggable later]
-    A6 & A7 & A8 --> A9[(One source of truth)]
-  end
+This connects with my last four years, where I built a messaging service that sends email, Slack, WhatsApp and SMS through many providers and countries: different systems, one reliable process.
 
-  Before ~~~ After
-```
+## Status
 
-## How it works
+| | Step | What it means |
+| --- | --- | --- |
+| ✅ | Foundation | Online, tested, deployed |
+| ✅ | Assistant tools | The assistant can track jobs, remember websites and ask for help |
+| ✅ | Accounts | Anyone can sign in; each person sees only their own data |
+| ✅ | Control panel | "Needs you", jobs, history, websites, profile |
+| ⏳ | Past applications | Bring in the applications I already sent |
+| ⏳ | Email replies | Read replies automatically and move each job forward |
+| ⏳ | Real results | Publish what the system actually measured |
+
+What I'll measure once there is enough real use:
+
+- how often the assistant finishes an application without needing a person;
+- which problems happen most, and how many it learned to avoid;
+- how quickly each application shows up correctly in the tracker.
+
+---
+
+## For engineers
+
+Everything below is the technical side. Setup, tests and deploy are in **[docs/setup.md](docs/setup.md)**.
+
+### Stack
+
+Next.js (App Router) on Vercel, Firestore through `firebase-admin`, Firebase Auth (Google sign-in), and a [Model Context Protocol](https://modelcontextprotocol.io) server over Streamable HTTP. Any MCP client can be the agent (Claude Code, Claude on the web, others).
 
 ### Architecture
-
-Everything lives in one Next.js app: the MCP server the agent talks to, and the control app the human uses. Both read and write the same per-user data in Firestore.
 
 ```mermaid
 flowchart LR
@@ -116,7 +175,7 @@ flowchart LR
   end
 
   DB[("Firestore<br/>users/{uid}/…")]
-  H((You))
+  H((User))
 
   CC & CW & OA -- "Bearer token (one per agent)" --> MCP
   H -- "Google sign-in" --> UI
@@ -126,33 +185,9 @@ flowchart LR
 ```
 
 - **One token per agent**, stored only as a SHA-256 hash. The user id comes from the token, never from tool input, so one user's agent can't touch another user's data. Read-only tokens can only look.
-- **Rules travel with the server.** On connect, every agent gets the same workflow instructions. Personal rules (what to never claim, location) live in each user's profile in Firestore, never in this repo.
+- **Rules travel with the server.** On connect, every agent gets the same workflow instructions. Personal rules live in each user's profile in Firestore, never in this repo.
 
-### The agent's tools
-
-```mermaid
-mindmap
-  root((MCP tools))
-    Profile
-      profile_get
-      answer_find
-      answer_save
-    Sites
-      site_get
-      site_learn
-    Jobs
-      job_find
-      job_upsert
-      job_set_stage
-    Needs you
-      blocker_add
-      blocker_done
-    Runs
-      run_start
-      run_log
-      run_finish
-      run_get
-```
+### MCP tools
 
 | Group | Tool | What it does |
 | --- | --- | --- |
@@ -174,7 +209,7 @@ mindmap
 ```mermaid
 sequenceDiagram
   autonumber
-  actor H as You
+  actor H as User
   participant A as Agent
   participant M as ApplyTide MCP
   participant S as Job site / ATS
@@ -208,24 +243,6 @@ sequenceDiagram
   end
 ```
 
-### Where the human stays in the loop
-
-The agent never types passwords, solves CAPTCHAs, accepts terms of use, records videos, answers personal questions or accepts an offer. It records a blocker and moves on to the next job.
-
-```mermaid
-flowchart TD
-  Q{What does this step need?}
-  Q -- "Form field with a saved,<br/>confirmed answer" --> AG[Agent fills it]
-  Q -- "New question" --> NEW[Agent drafts an answer<br/>saved as unconfirmed]
-  NEW --> REV[You confirm or fix it<br/>in Profile]
-  REV --> AG
-  Q -- "Password · CAPTCHA · terms<br/>video · personal question" --> BL[blocker_add]
-  BL --> NY["'Needs you' list<br/>what · link · deadline"]
-  NY --> YOU((You do it))
-  YOU --> DONE[blocker_done]
-  Q -- "Claim on the 'never claim' list" --> STOP[Agent does not claim it]
-```
-
 ### Job stages
 
 ```mermaid
@@ -246,80 +263,32 @@ stateDiagram-v2
   closed --> [*]
 ```
 
-### Knowledge that improves with every run
-
-Every site behaves differently. Instead of losing that knowledge between chats, the agent records it, and a human confirms it before it becomes part of the playbook.
+### Site knowledge loop
 
 ```mermaid
 flowchart LR
   R[Run on a site] --> L[site_learn<br/>field · block · tip]
   L --> P[Unconfirmed learning]
-  P --> C{You review it<br/>in Sources}
+  P --> C{User reviews it<br/>in Sources}
   C -- confirm --> PB[(Site playbook)]
   C -- discard --> X[Dropped]
   PB --> N[Next run: site_get<br/>starts with what's known]
   N --> R
 ```
 
-### Closing the debugging loop
-
-When a run fails, the reason doesn't stay in a chat. Any agent can pull the full context and explain or fix it.
+### Debugging loop
 
 ```mermaid
 flowchart LR
   F[Run fails or is blocked] --> RL[Every step already in run_log<br/>secrets redacted]
   RL --> UI[Runs page shows the timeline]
-  UI --> ASK["Ask Claude: 'why did run X fail?'"]
+  UI --> ASK["Ask the agent: 'why did run X fail?'"]
   ASK --> RG[run_get<br/>run + steps + job + playbook]
   RG --> FIX[Diagnosis and fix:<br/>retry, new playbook tip, or blocker]
   FIX --> PB[(Better playbook)]
 ```
 
-## What this project is (and isn't)
-
-It is **not** a bot that blasts applications. Volume was never the problem; the lack of a system was.
-
-It **is** the operations layer around an agent working in a real, inconsistent process:
-
-| What an FDE-style deployment needs | How ApplyTide does it |
-| --- | --- |
-| Clear, well-scoped tools for the agent | 14 MCP tools with typed inputs; idempotent job upserts so nothing is duplicated |
-| Knowledge that compounds | Per-site playbooks plus learnings confirmed by a human |
-| Observability | A log per step, per run; `run_get` hands the whole context back to the agent |
-| A clear human/agent boundary | Blockers for anything that needs a person, surfaced in one list |
-| Honesty enforced by the system | A "never claim" list, and every answer keeps its origin and confirmation status |
-| Multi-user from day one | Per-user data, per-agent tokens, read-only access, no user id ever taken from input |
-
-It's a personal project, not a client one. It applies the same thinking I used integrating many providers and channels into one messaging service, this time to an AI agent.
-
-## Status and roadmap
-
-```mermaid
-flowchart LR
-  D1["✅ Infra<br/>Vercel + Firestore<br/>smoke tests"] --> D2["✅ MCP server<br/>14 tools, e2e tests"]
-  D2 --> D3["✅ Multi-user<br/>Google sign-in,<br/>per-agent tokens"]
-  D3 --> D4["✅ Control app<br/>Needs you · Jobs · Runs<br/>Sources · Profile · Agents"]
-  D4 --> N1["⏳ Import existing<br/>applications and playbooks"]
-  N1 --> N2["⏳ Daily inbox sync<br/>replies move stages"]
-  N2 --> N3["⏳ OAuth to connect<br/>as a claude.ai connector"]
-  N3 --> N4["⏳ Publish real metrics"]
-```
-
-What I'll measure once it has been running long enough (no numbers until then):
-
-- share of runs that finish without human intervention;
-- most common errors, and how many the site playbooks resolved;
-- time from submission to the job showing up correctly in the tracker.
-
-## Stack
-
-Next.js (App Router) on Vercel, Firestore through `firebase-admin`, Firebase Auth for Google sign-in, and the [Model Context Protocol](https://modelcontextprotocol.io) TypeScript SDK over Streamable HTTP.
-
-## Run it yourself
-
-Setup, local emulators, tests, deploy and the data layout are in **[docs/setup.md](docs/setup.md)**.
-
-Quick connect from Claude Code once it's deployed:
+### Quick connect
 
 ```bash
 claude mcp add --transport http applytide https://<your-app>.vercel.app/api/mcp \
