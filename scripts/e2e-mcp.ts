@@ -1,6 +1,9 @@
 /**
  * End-to-end check of /api/mcp with a real MCP client, using fictional data.
  * Runs only against the Firestore emulator because it writes test records.
+ * Covers the full tool flow for one user, then checks that another user's
+ * token can't read or change that data (even with its ids), and that a
+ * read-only token can't write.
  *
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run start   # in one terminal
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 MCP_URL=http://localhost:3000/api/mcp npm run test:mcp
@@ -8,8 +11,11 @@
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { getDb } from "../lib/firestore";
-import { createAgent } from "../lib/mcp/auth";
+import { FieldValue } from "firebase-admin/firestore";
+import { createAgent, newAgentToken } from "../lib/data/agents";
+import { agentsCol, userCol, userRef } from "../lib/data/db";
+import { READ_ONLY_TOOLS } from "../lib/domain";
+import { sha256 } from "../lib/mcp/util";
 
 const MCP_URL = process.env.MCP_URL ?? "http://localhost:3000/api/mcp";
 
@@ -37,43 +43,42 @@ async function main() {
   });
   check("rejects unknown tokens", badToken.status === 401);
 
-  const { token } = await createAgent("e2e-test");
-  const client = new Client({ name: "applytide-e2e", version: "0.0.0" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(MCP_URL), {
-      requestInit: { headers: { authorization: `Bearer ${token}` } },
-    }),
-  );
+  // Two fictional users with their own workspaces, and their tokens.
+  const stamp = Date.now();
+  const uidA = `e2e-a-${stamp}`;
+  const uidB = `e2e-b-${stamp}`;
+  for (const [uid, name] of [[uidA, "Test User A"], [uidB, "Test User B"]]) {
+    await userRef(uid).set({ email: `${uid}@example.com`, name, createdAt: FieldValue.serverTimestamp(), lastSeenAt: null });
+  }
+  const tokenA = (await createAgent(uidA, "e2e-test")).token;
+  const tokenB = (await createAgent(uidB, "e2e-other-user")).token;
+  const tokenRo = (await createAgent(uidA, "e2e-read-only", "ro")).token;
 
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const res = (await client.callTool({ name, arguments: args })) as Result;
-    const text = res.content[0]?.text ?? "";
-    let data: Record<string, unknown> = {};
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { text };
-    }
-    return { isError: res.isError === true, text, data };
-  };
+  // A token from the single-user version that the migration hasn't linked yet.
+  const legacy = newAgentToken();
+  await agentsCol().doc(sha256(legacy)).set({ name: "legacy", disabled: false, createdAt: FieldValue.serverTimestamp() });
+  const unlinked = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${legacy}` }, body: "{}" });
+  check("tokens not linked to a user are rejected", unlinked.status === 401);
+
+  const { client, call } = await connect(tokenA);
 
   // 2. Discovery
   const instructions = client.getInstructions() ?? "";
   check("sends workflow instructions", instructions.includes("run_start"));
+  check("instructions name no person", !/\bmatt\b/i.test(instructions) && instructions.includes("the user"));
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();
   check("exposes 14 tools", names.length === 14, names);
 
   // 3. Profile
-  await getDb().collection("profile").doc("main").delete();
   const empty = await call("profile_get");
-  check("empty profile tells the agent to ask", empty.isError && empty.text.includes("Ask Matt"));
-  await getDb().collection("profile").doc("main").set({ name: "Test User", location: "Testville" });
+  check("empty profile tells the agent to ask", empty.isError && empty.text.includes("Ask the user"));
+  await userCol(uidA, "profile").doc("main").set({ name: "Test User", location: "Testville" });
+  await userCol(uidB, "profile").doc("main").set({ name: "Other Test User", location: "Elsewhere" });
   const profile = await call("profile_get");
   check("profile_get returns the profile", profile.data.name === "Test User");
 
   // 4. A full apply run. A unique fake domain keeps repeated runs independent.
-  const stamp = Date.now();
   const domain = `ats-${stamp}.example.com`;
   const run = await call("run_start", { kind: "apply", site: `https://${domain}/acme-test/123` });
   const runId = run.data.run_id as string;
@@ -146,6 +151,8 @@ async function main() {
 
   const blocker = await call("blocker_add", { run_id: runId, job_id: jobId, what: "Solve the CAPTCHA" });
   const blockerId = blocker.data.blocker_id as string;
+  const openBlocker = await call("blocker_add", { run_id: runId, job_id: jobId, what: "Record the video answer" });
+  const openBlockerId = openBlocker.data.blocker_id as string;
   const done = await call("blocker_done", { blocker_id: blockerId });
   check("blocker_add and blocker_done work", done.data.changed === true);
 
@@ -167,8 +174,100 @@ async function main() {
       (logs[0].data.nested as Record<string, unknown>).otp_code === "[redacted]" &&
       logs[0].data.email === "test@example.com");
 
+  // 8. Another user's token sees none of it, even with A's ids.
+  const other = await connect(tokenB);
+  const bProfile = await other.call("profile_get");
+  check("each token reads its own user's profile", bProfile.data.name === "Other Test User");
+  const bFind = await other.call("job_find", { url });
+  const bFindName = await other.call("job_find", { company: `Acme Test ${stamp}` });
+  check("B can't find A's job by link or company", bFind.data.found === false && bFindName.data.found === false);
+  const bRun = await other.call("run_get", { run_id: runId });
+  check("B can't read A's run", bRun.isError && bRun.text.includes("not found"));
+  const bSite = await other.call("site_get", { site: domain });
+  check("B doesn't see A's playbook", bSite.data.known === false);
+  const bAnswer = await other.call("answer_find", { question: `Years of experience with Zephyrjs${stamp}` });
+  check("B doesn't see A's answers", bAnswer.data.found === false);
+
+  const bOwnRun = (await other.call("run_start", { kind: "apply" })).data.run_id as string;
+  const attempts = await Promise.all([
+    other.call("job_set_stage", { job_id: jobId, stage: "closed" }),
+    other.call("job_upsert", { run_id: bOwnRun, job_id: jobId, title: "Hijacked", company: "Nope" }),
+    other.call("blocker_done", { blocker_id: openBlockerId }),
+    other.call("run_log", { run_id: runId, level: "info", step: "x", message: "should not land" }),
+    other.call("run_finish", { run_id: runId, result: "ok", summary: "should not land" }),
+    other.call("site_learn", { run_id: runId, site: domain, kind: "tip", text: "should not land" }),
+    other.call("blocker_add", { run_id: bOwnRun, job_id: jobId, what: "should not land" }),
+    other.call("answer_save", { question: "q", answer: "a", answer_id: (match as { answer_id?: string } | undefined)?.answer_id ?? "x" }),
+    other.call("answer_save", { question: "q", answer: "a", used_on_job_id: jobId }),
+    other.call("run_start", { kind: "apply", job_id: jobId }),
+  ]);
+  check("B's writes with A's job/run/blocker/answer ids all fail", attempts.every((r) => r.isError && r.text.includes("not found")), attempts.map((r) => r.text));
+
+  const afterJob = (await userCol(uidA, "jobs").doc(jobId).get()).data()!;
+  const afterBlocker = (await userCol(uidA, "blockers").doc(openBlockerId).get()).data()!;
+  const afterLogs = await userCol(uidA, "run_logs").where("runId", "==", runId).get();
+  const afterLearnings = await userCol(uidA, "site_learnings").where("siteId", "==", domain).get();
+  check("A's data is unchanged",
+    afterJob.stage === "applied" && afterJob.title === "Full-stack Engineer" &&
+      afterBlocker.status === "open" && afterLogs.size === 1 && afterLearnings.size === 1);
+  const bJobs = await userCol(uidB, "jobs").get();
+  check("nothing of A's landed in B's workspace", bJobs.empty);
+  await other.client.close();
+
+  // 9. A read-only token of A: reads work, writes don't.
+  const ro = await connect(tokenRo);
+  const roNames = (await ro.client.listTools()).tools.map((t) => t.name).sort();
+  check("read-only token lists only the read tools", JSON.stringify(roNames) === JSON.stringify([...READ_ONLY_TOOLS].sort()), roNames);
+  const roRead = await ro.call("run_get", { run_id: runId });
+  const roFind = await ro.call("job_find", { url });
+  check("read-only token reads its user's data", !roRead.isError && roFind.data.found === true);
+  const roWrites = await Promise.all([
+    ro.call("run_start", { kind: "apply" }),
+    ro.call("job_set_stage", { job_id: jobId, stage: "closed" }),
+    ro.call("blocker_done", { blocker_id: openBlockerId }),
+    ro.call("answer_save", { question: "q", answer: "a" }),
+    ro.call("site_learn", { run_id: runId, site: domain, kind: "tip", text: "no" }),
+  ]);
+  check("read-only token can't call write tools", roWrites.every((r) => r.isError), roWrites.map((r) => r.text));
+  const roAfter = (await userCol(uidA, "jobs").doc(jobId).get()).get("stage");
+  const roRuns = await userCol(uidA, "runs").get();
+  check("read-only calls wrote nothing", roAfter === "applied" && roRuns.size === 1);
+  await ro.client.close();
+
+  // 10. A revoked token stops working.
+  await agentsCol().doc(sha256(tokenB)).update({ disabled: true });
+  const revoked = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${tokenB}` }, body: "{}" });
+  check("revoked tokens are rejected", revoked.status === 401);
+
   await client.close();
   console.log(`\n${passed} checks passed.`);
+}
+
+async function connect(token: string) {
+  const client = new Client({ name: "applytide-e2e", version: "0.0.0" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(MCP_URL), {
+      requestInit: { headers: { authorization: `Bearer ${token}` } },
+    }),
+  );
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    let res: Result;
+    try {
+      res = (await client.callTool({ name, arguments: args })) as Result;
+    } catch (error) {
+      // An unknown tool can come back as a protocol error instead of a tool error.
+      return { isError: true, text: String(error), data: {} as Record<string, unknown> };
+    }
+    const text = res.content[0]?.text ?? "";
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { text };
+    }
+    return { isError: res.isError === true, text, data };
+  };
+  return { client, call };
 }
 
 main().then(
