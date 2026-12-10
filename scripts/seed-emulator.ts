@@ -105,12 +105,15 @@ async function seedUser(u: (typeof USERS)[number]) {
     location: "Testville, Nowhere",
     timezone: "UTC",
     workAuthorization: "Remote only (fictional)",
-    salary: { expectation: "Fictional range", currency: "USD" },
+    rates: [
+      { label: "Default (contractor)", value: "USD 0,000/month (fictional)", note: "made up" },
+      { label: "Hourly", value: "USD 00/h (fictional)", note: "" },
+    ],
     noticePeriod: "2 weeks",
     links: { linkedin: "https://www.example.com/in/test-user", github: "https://github.example.com/test-user", portfolio: "https://test-user.example.com" },
     cvs: [
-      { name: "CV English", url: "https://files.example.com/cv-en.pdf", lang: "en" },
-      { name: "CV Português", url: "https://files.example.com/cv-pt.pdf", lang: "pt" },
+      { name: "CV English", url: "https://files.example.com/cv-en.pdf", note: "One column, for ATS forms (fictional)." },
+      { name: "CV Português", url: "https://files.example.com/cv-pt.pdf", note: "For Portuguese-language postings (fictional)." },
     ],
     years: { TypeScript: 6, React: 5, "Node.js": 6, PostgreSQL: 4, AWS: 2 },
     languages: ["English (fictional C1)", "Portuguese (native, fictional)"],

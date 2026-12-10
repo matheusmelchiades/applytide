@@ -133,3 +133,48 @@ function checkId(id: string, what: string): string {
   if (!isDocId(id)) throw new DataError(`${what} ${id} not found.`);
   return id;
 }
+
+// --- Used by the Profile page ------------------------------------------------
+
+/** Every saved answer: unconfirmed first, then most used, then A–Z. */
+export async function listAnswers(uid: string): Promise<Answer[]> {
+  try {
+    const snap = await userCol(uid, "answers").limit(ANSWERS_CAP).get();
+    return snap.docs
+      .map((d) => toAnswer(d.id, d.data()))
+      .sort((a, b) => Number(a.confirmed) - Number(b.confirmed) || b.usedCount - a.usedCount || a.question.localeCompare(b.question));
+  } catch (error) {
+    fail("listAnswers", error);
+  }
+}
+
+async function answerRef(uid: string, id: string) {
+  if (!isDocId(id)) return null;
+  const ref = userCol(uid, "answers").doc(id);
+  return (await ref.get()).exists ? ref : null;
+}
+
+/** The user vouches for an agent's answer; agents may now reuse it as confirmed. */
+export async function confirmAnswer(uid: string, id: string, actor: string): Promise<boolean> {
+  const ref = await answerRef(uid, id);
+  if (!ref) return false;
+  await ref.update({ confirmed: true, confirmedBy: actor, confirmedAt: FieldValue.serverTimestamp() });
+  return true;
+}
+
+/** The user rewrites an answer; their own text counts as confirmed. */
+export async function editAnswer(uid: string, id: string, question: string, answer: string, actor: string): Promise<boolean> {
+  const ref = await answerRef(uid, id);
+  if (!ref) return false;
+  await ref.update({
+    question,
+    answer,
+    keywords: keywords(question),
+    confirmed: true,
+    confirmedBy: actor,
+    confirmedAt: FieldValue.serverTimestamp(),
+    updatedBy: actor,
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  return true;
+}
