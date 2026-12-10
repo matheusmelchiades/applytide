@@ -49,7 +49,7 @@ async function Jobs({ searchParams }: { searchParams: PageProps<"/jobs">["search
   const needle = q.toLowerCase();
   const items = all.filter(
     (j) =>
-      (!needle || `${j.title} ${j.company}`.toLowerCase().includes(needle)) &&
+      (!needle || `${j.title} ${j.company} ${j.site ?? ""}`.toLowerCase().includes(needle)) &&
       (!ch || j.channel === ch) &&
       (!star || (j.rating ?? 0) >= 4) &&
       (!cold || !COLD.includes(j.stage)),
