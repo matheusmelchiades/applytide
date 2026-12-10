@@ -1084,3 +1084,127 @@ details[open] > summary .chev {
 [role="tabpanel"]:focus-visible {
   outline-offset: 4px;
 }
+
+/* KPIs (Runs) */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.kpi {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.kpi .lbl {
+  color: var(--ink-muted);
+}
+.kpi .n {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 28px;
+  margin-top: 8px;
+  color: var(--ink);
+}
+.kpi.soft {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+}
+.kpi.soft .lbl,
+.kpi.soft .n {
+  color: var(--on-accent-soft);
+}
+.kpi.dark {
+  background: var(--panel);
+  border-color: var(--panel);
+}
+.kpi.dark .lbl {
+  color: var(--accent-bright);
+}
+.kpi.dark .n {
+  color: var(--on-panel);
+}
+@media (min-width: 768px) {
+  .kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+/* Run steps */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: 28px 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.steps > li:last-child {
+  border-bottom: 0;
+}
+.steps > li.error {
+  background: #fbf6f1;
+}
+.lv-info {
+  color: var(--ink-muted);
+}
+.lv-warn {
+  color: var(--on-accent-soft);
+}
+.lv-block {
+  color: var(--accent);
+}
+.lv-error {
+  color: var(--ink);
+  background: #f6c79b;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.steps pre,
+.code {
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  background: #f7f5f2;
+  border-radius: 8px;
+  padding: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-body);
+}
+.steps details > summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--accent);
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.paste {
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.paste pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--on-panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

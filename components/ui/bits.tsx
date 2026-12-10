@@ -37,7 +37,7 @@ export function StageChip({ stage, t }: { stage: Stage; t: Dict }) {
 
 export function ResultChip({ result, t }: { result: "ok" | "blocked" | "error" | null; t: Dict }) {
   if (!result) return <span className="chip outline">{t.results.running}</span>;
-  const cls = result === "ok" ? "chip ok" : result === "blocked" ? "chip" : "chip danger";
+  const cls = result === "ok" ? "chip outline" : result === "blocked" ? "chip" : "chip dark";
   return <span className={cls}>{t.results[result]}</span>;
 }
 
