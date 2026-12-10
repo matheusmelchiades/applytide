@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -19,6 +20,8 @@ export type Owner = { email: string; name: string | null };
 export const getOwner = cache(async (): Promise<Owner | null> => {
   const cookie = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!cookie) return null;
+  // Verifying reads the clock; keep it out of any prerender.
+  await io();
   try {
     const claims = await getAdminAuth().verifySessionCookie(cookie, true);
     if (!claims.email_verified || !isOwner(claims.email)) return null;
