@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { FieldValue } from "firebase-admin/firestore";
-import { createAgent, newAgentToken } from "../lib/data/agents";
+import { createAgent, newAgentToken, revokeAgent } from "../lib/data/agents";
 import { agentsCol, userCol, userRef } from "../lib/data/db";
 import { READ_ONLY_TOOLS } from "../lib/domain";
 import { sha256 } from "../lib/mcp/util";
@@ -234,8 +234,10 @@ async function main() {
   check("read-only calls wrote nothing", roAfter === "applied" && roRuns.size === 1);
   await ro.client.close();
 
-  // 10. A revoked token stops working.
-  await agentsCol().doc(sha256(tokenB)).update({ disabled: true });
+  // 10. A revoked token stops working. Revoking goes through revokeAgent, as on
+  // the Agents page, and one user can't revoke another user's token.
+  check("a user can't revoke another user's token", (await revokeAgent(uidA, sha256(tokenB))) === false);
+  check("revokeAgent revokes the owner's token", (await revokeAgent(uidB, sha256(tokenB))) === true);
   const revoked = await fetch(MCP_URL, { method: "POST", headers: { authorization: `Bearer ${tokenB}` }, body: "{}" });
   check("revoked tokens are rejected", revoked.status === 401);
 

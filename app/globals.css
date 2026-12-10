@@ -1396,3 +1396,129 @@ details[open] > summary .chev {
   gap: 6px;
   min-width: 0;
 }
+
+/* Agents page */
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.sec-head .lbl {
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.sec-head .rule {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.new-agent > summary {
+  list-style: none;
+  width: fit-content;
+}
+.new-agent > summary::-webkit-details-marker {
+  display: none;
+}
+.new-agent[open] > summary {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.agent {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface);
+  min-width: 0;
+}
+.agent.off {
+  background: transparent;
+  border-style: dashed;
+}
+.agent.off .agent-name {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.agent-name {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.go.danger {
+  color: var(--danger);
+}
+.confirm-box {
+  border: 1px solid rgba(163, 54, 31, 0.35);
+  background: var(--danger-soft);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tool {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 14px;
+  background: var(--surface);
+}
+.tool > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.tool > summary::-webkit-details-marker {
+  display: none;
+}
+.tool-name {
+  font-size: 12.5px;
+  color: var(--accent);
+  flex: none;
+}
+.tool-what {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.tool-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 0 14px;
+}
+.tool-lbl {
+  font-size: 10px;
+}
+.tool-params {
+  background: var(--bg-soft, #f7f5f2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tool-params li {
+  overflow-wrap: anywhere;
+}
+.tool-desc {
+  display: block;
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  margin-top: 2px;
+}

@@ -2,7 +2,8 @@
 
 import { refresh } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
-import { createAgent, isAccess } from "@/lib/data/agents";
+import { createAgent, isAccess, revokeAgent } from "@/lib/data/agents";
+import type { ActionResult } from "./jobs";
 import { DataError } from "@/lib/data/util";
 import { line } from "./validate";
 
@@ -27,6 +28,23 @@ export async function createAgentAction(_prev: CreateAgentResult, form: FormData
   } catch (error) {
     if (error instanceof DataError) return { ok: false, error: "limit" };
     console.error("createAgentAction failed", error);
+    return { ok: false, error: "failed" };
+  }
+}
+
+/**
+ * Revoke one of the signed-in user's tokens. It stops working on the next
+ * MCP call; other agents are untouched. Another user's id is "notFound".
+ */
+export async function revokeAgentAction(id: string): Promise<ActionResult> {
+  const { uid } = await requireUser();
+  if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)) return { ok: false, error: "invalid" };
+  try {
+    if (!(await revokeAgent(uid, id))) return { ok: false, error: "notFound" };
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    console.error("revokeAgentAction failed", error);
     return { ok: false, error: "failed" };
   }
 }
