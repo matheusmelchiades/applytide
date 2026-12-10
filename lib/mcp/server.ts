@@ -8,6 +8,9 @@ import { registerProfileTools } from "./tools/profile";
 import { registerRunTools } from "./tools/runs";
 import { registerSiteTools } from "./tools/sites";
 
+/** Shown on the Agents page; bump when tools change. */
+export const MCP_VERSION = "0.2.0";
+
 // Rules every agent gets on connect, whatever client it runs in. Personal
 // rules (what the user never claims, their location) live in each user's
 // profile document, not here, because this repository is public.
@@ -37,7 +40,7 @@ This token is read-only: it can call ${READ_ONLY_TOOLS.join(", ")}. Ask the user
  */
 export function createMcpServer(agent: Agent): McpServer {
   const server = new McpServer(
-    { name: "applytide", version: "0.2.0" },
+    { name: "applytide", version: MCP_VERSION },
     { instructions: agent.access === "ro" ? INSTRUCTIONS + READ_ONLY_NOTE : INSTRUCTIONS },
   );
   const allowed = new Set<string>(READ_ONLY_TOOLS);

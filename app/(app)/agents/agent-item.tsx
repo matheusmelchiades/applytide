@@ -14,12 +14,12 @@ type Labels = {
   revoke: string;
   revokeConfirm: string;
   revokeNow: string;
-  keep: string;
+  cancel: string;
   revoking: string;
   errors: { invalid: string; notFound: string; failed: string };
 };
 
-/** One agent: name, access, dates, and Revoke with an inline confirm. */
+/** One agent: name, access chip, dates, and Revoke with an inline confirm. */
 export function AgentItem({ a, labels }: { a: AgentView; labels: Labels }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,15 +35,12 @@ export function AgentItem({ a, labels }: { a: AgentView; labels: Labels }) {
       } else setError(labels.errors[res?.error ?? "failed"]);
     });
 
+  const chip = a.disabled ? "off" : a.access;
   return (
     <li className={`agent${a.disabled ? " off" : ""}`}>
       <div className="agent-head">
         <span className="mono agent-name">{a.name}</span>
-        {a.disabled ? (
-          <span className="chip neutral">{labels.revoked}</span>
-        ) : (
-          <span className={a.access === "rw" ? "chip outline" : "chip neutral"}>{labels[a.access]}</span>
-        )}
+        <span className={`agent-chip ${chip}`}>{a.disabled ? labels.revoked : labels[a.access]}</span>
       </div>
       <div className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
         {a.meta}
@@ -54,29 +51,31 @@ export function AgentItem({ a, labels }: { a: AgentView; labels: Labels }) {
       {!a.disabled && !confirming && (
         <div className="row-actions">
           <Link className="go" href={`/runs?aid=${a.id.slice(0, 12)}`}>
-            {labels.viewRuns} →
+            {labels.viewRuns}
           </Link>
-          <button type="button" className="go danger" aria-expanded={false} aria-controls={`${id}-confirm`} onClick={() => setConfirming(true)}>
+          <button type="button" className="copy danger-text" aria-expanded={false} aria-controls={`${id}-confirm`} onClick={() => setConfirming(true)}>
             {labels.revoke}
           </button>
         </div>
       )}
       {!a.disabled && confirming && (
-        <div id={`${id}-confirm`} className="confirm-box" role="group" aria-label={labels.revoke}>
+        <div id={`${id}-confirm`} role="alert" className="confirm-box">
           <p style={{ margin: 0 }}>{labels.revokeConfirm.replace("{name}", a.name)}</p>
           <div className="row-actions" style={{ justifyContent: "flex-end" }}>
-            <button type="button" className="btn ghost" disabled={pending} onClick={() => (setConfirming(false), setError(null))}>
-              {labels.keep}
+            <button type="button" className="copy" disabled={pending} onClick={() => (setConfirming(false), setError(null))}>
+              {labels.cancel}
             </button>
-            <button type="button" className="btn danger" disabled={pending} aria-busy={pending} onClick={revoke}>
+            <button type="button" className="copy danger" disabled={pending} aria-busy={pending} onClick={revoke}>
               {pending ? labels.revoking : labels.revokeNow}
             </button>
           </div>
         </div>
       )}
-      <p role="status" className="mono" style={{ margin: 0, fontSize: 11, color: "var(--danger)", minHeight: 0 }}>
-        {error ?? ""}
-      </p>
+      {error && (
+        <p role="status" className="form-err">
+          {error}
+        </p>
+      )}
     </li>
   );
 }

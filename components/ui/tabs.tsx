@@ -2,10 +2,10 @@
 
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-export type TabDef = { id: string; label: string; content: ReactNode };
+export type TabDef = { id: string; label: string; content: ReactNode; lead?: string };
 
 /** ARIA tabs: arrow keys move between tabs, panels are labelled by their tab. */
-export function Tabs({ tabs, label, initial }: { tabs: TabDef[]; label: string; initial?: string }) {
+export function Tabs({ tabs, label, initial, wide = false }: { tabs: TabDef[]; label: string; initial?: string; wide?: boolean }) {
   const [active, setActive] = useState(initial && tabs.some((t) => t.id === initial) ? initial : tabs[0]?.id);
   const base = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -19,9 +19,11 @@ export function Tabs({ tabs, label, initial }: { tabs: TabDef[]; label: string; 
     refs.current[to]?.focus();
   }
 
+  const lead = tabs.find((t) => t.id === active)?.lead;
   return (
     <div className="col">
-      <div className="tabs" role="tablist" aria-label={label}>
+      {lead && <p className="lead tabs-lead">{lead}</p>}
+      <div className={wide ? "tabs wide" : "tabs"} role="tablist" aria-label={label}>
         {tabs.map((t, i) => (
           <button
             key={t.id}
