@@ -1,0 +1,17 @@
+// Shared enums for the MCP tools and the control app. No server imports here,
+// so client components can use them too.
+
+export const STAGES = ["queued", "applied", "screening", "interview", "offer", "stale", "closed"] as const;
+export type Stage = (typeof STAGES)[number];
+
+export const RUN_KINDS = ["apply", "search", "sync", "signup"] as const;
+export const LOG_LEVELS = ["info", "warn", "block", "error"] as const;
+export const RUN_RESULTS = ["ok", "blocked", "error"] as const;
+export const LEARNING_KINDS = ["field", "block", "tip"] as const;
+
+/** Writes made from the control app are recorded with this actor. */
+export const OWNER_ACTOR = "matt";
+
+export function isStage(value: unknown): value is Stage {
+  return typeof value === "string" && (STAGES as readonly string[]).includes(value);
+}

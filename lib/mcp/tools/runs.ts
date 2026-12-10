@@ -8,9 +8,9 @@ import { ok, safe, ToolError } from "../tool";
 import { millis, redact, siteKey } from "../util";
 import { buildPlaybook } from "./sites";
 
-export const RUN_KINDS = ["apply", "search", "sync", "signup"] as const;
-export const LOG_LEVELS = ["info", "warn", "block", "error"] as const;
-export const RUN_RESULTS = ["ok", "blocked", "error"] as const;
+import { LOG_LEVELS, RUN_KINDS, RUN_RESULTS } from "@/lib/domain";
+
+export { LOG_LEVELS, RUN_KINDS, RUN_RESULTS };
 
 export function registerRunTools(server: McpServer, agent: Agent) {
   const db = getDb();

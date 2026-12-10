@@ -9,7 +9,8 @@
     "lint": "eslint",
     "agent:create": "tsx --env-file-if-exists=.env.local scripts/create-agent.ts",
     "agent:disable": "tsx --env-file-if-exists=.env.local scripts/disable-agent.ts",
-    "test:mcp": "tsx scripts/e2e-mcp.ts"
+    "test:mcp": "tsx scripts/e2e-mcp.ts",
+    "seed:emulator": "tsx scripts/seed-emulator.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
