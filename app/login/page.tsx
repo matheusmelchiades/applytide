@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Mark, Wordmark } from "@/components/brand";
 import { LangSwitch } from "@/components/lang-switch";
 import { Splash } from "@/components/splash";
-import { getOwner } from "@/lib/auth/session";
+import { getUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { LoginForm } from "./login-form";
 
@@ -19,7 +19,7 @@ export default function LoginPage() {
 }
 
 async function Login() {
-  if (await getOwner()) redirect("/");
+  if (await getUser()) redirect("/");
   const { lang, t } = await getDict();
 
   return (

@@ -24,7 +24,7 @@ export function LoginForm({ t, genericError }: { t: Dict["login"]; genericError:
       // The server cookie is the session; drop the client-side sign-in.
       await signOut(auth).catch(() => {});
       if (result.ok) {
-        router.replace("/");
+        router.replace(result.welcome ? "/welcome" : "/");
         return;
       }
       setState(result.reason === "denied" ? { kind: "denied", email: result.email } : { kind: "error" });
