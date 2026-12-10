@@ -13,6 +13,7 @@ import { jobNames } from "@/lib/data/jobs";
 import { getRun, runLogs, type RunLog, type RunSummary } from "@/lib/data/runs";
 import { ms } from "@/lib/data/util";
 import { fmtDateTime, fmtTime } from "@/lib/format";
+import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Run" };
@@ -49,11 +50,12 @@ function duration(run: RunSummary): string {
 
 async function RunDetail({ params }: { params: PageProps<"/runs/[id]">["params"] }) {
   const { id } = await params;
+  const { uid } = await requireUser();
   const { lang, t } = await getDict();
   await io();
-  const run = await getRun(id);
+  const run = await getRun(uid, id);
   if (!run) notFound();
-  const [logs, blockers, names] = await Promise.all([runLogs(id), runBlockers(id), jobNames([run.jobId])]);
+  const [logs, blockers, names] = await Promise.all([runLogs(uid, id), runBlockers(uid, id), jobNames(uid, [run.jobId])]);
   const job = run.jobId ? names.get(run.jobId) : undefined;
   const openBlockers = blockers.filter((b) => b.status === "open");
 

@@ -1,8 +1,11 @@
 import "server-only";
-import type { DocumentData } from "firebase-admin/firestore";
-import { requireOwner } from "@/lib/auth/session";
-import { getDb } from "@/lib/firestore";
-import { fail, iso, ms, str } from "./util";
+import type { DocumentData, DocumentSnapshot } from "firebase-admin/firestore";
+import { FieldValue } from "firebase-admin/firestore";
+import { millis, redact, siteKey } from "@/lib/mcp/util";
+import { isDocId, userCol } from "./db";
+import { getJobRaw } from "./jobs";
+import { buildPlaybook } from "./sites";
+import { DataError, fail, iso, ms, str } from "./util";
 
 export type RunResult = "ok" | "blocked" | "error";
 
@@ -40,10 +43,9 @@ export function toRun(id: string, d: DocumentData): RunSummary {
 export const byStartDesc = (a: RunSummary, b: RunSummary) => ms(b.startedAt) - ms(a.startedAt);
 
 /** Runs that ended blocked or with an error, newest first. */
-export async function runsNeedingLook(limit = 6): Promise<RunSummary[]> {
-  await requireOwner();
+export async function runsNeedingLook(uid: string, limit = 6): Promise<RunSummary[]> {
   try {
-    const runs = getDb().collection("runs");
+    const runs = userCol(uid, "runs");
     const [blocked, errored] = await Promise.all([
       runs.where("result", "==", "blocked").get(),
       runs.where("result", "==", "error").get(),
@@ -57,10 +59,9 @@ export async function runsNeedingLook(limit = 6): Promise<RunSummary[]> {
   }
 }
 
-export async function jobRuns(jobId: string): Promise<RunSummary[]> {
-  await requireOwner();
+export async function jobRuns(uid: string, jobId: string): Promise<RunSummary[]> {
   try {
-    const snap = await getDb().collection("runs").where("jobId", "==", jobId).get();
+    const snap = await userCol(uid, "runs").where("jobId", "==", jobId).get();
     return snap.docs.map((d) => toRun(d.id, d.data())).sort(byStartDesc);
   } catch (error) {
     fail("jobRuns", error);
@@ -81,21 +82,19 @@ export type RunLog = {
 /** Newest runs (single-field order, no index needed). Filtering happens in memory. */
 export const RUNS_CAP = 500;
 
-export async function listRuns(): Promise<RunSummary[]> {
-  await requireOwner();
+export async function listRuns(uid: string): Promise<RunSummary[]> {
   try {
-    const snap = await getDb().collection("runs").orderBy("startedAt", "desc").limit(RUNS_CAP).get();
+    const snap = await userCol(uid, "runs").orderBy("startedAt", "desc").limit(RUNS_CAP).get();
     return snap.docs.map((d) => toRun(d.id, d.data()));
   } catch (error) {
     fail("listRuns", error);
   }
 }
 
-export async function getRun(id: string): Promise<RunSummary | null> {
-  await requireOwner();
-  if (!id || id.includes("/")) return null;
+export async function getRun(uid: string, id: string): Promise<RunSummary | null> {
+  if (!isDocId(id)) return null;
   try {
-    const snap = await getDb().collection("runs").doc(id).get();
+    const snap = await userCol(uid, "runs").doc(id).get();
     return snap.exists ? toRun(snap.id, snap.data()!) : null;
   } catch (error) {
     fail("getRun", error);
@@ -103,10 +102,9 @@ export async function getRun(id: string): Promise<RunSummary | null> {
 }
 
 /** A run's steps in order. Data was redacted by run_log before it was stored. */
-export async function runLogs(runId: string): Promise<RunLog[]> {
-  await requireOwner();
+export async function runLogs(uid: string, runId: string): Promise<RunLog[]> {
   try {
-    const snap = await getDb().collection("run_logs").where("runId", "==", runId).get();
+    const snap = await userCol(uid, "run_logs").where("runId", "==", runId).get();
     return snap.docs
       .map((d) => {
         const l = d.data();
@@ -134,4 +132,71 @@ function plainJson(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(plainJson);
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plainJson(v)]));
   return value;
+}
+
+// --- Used by the MCP tools ---------------------------------------------------
+
+/** Load one of this user's runs or fail with a message the agent can act on. */
+export async function requireRun(uid: string, runId: string): Promise<DocumentSnapshot> {
+  const snap = isDocId(runId) ? await userCol(uid, "runs").doc(runId).get() : null;
+  if (!snap?.exists) throw new DataError(`Run ${runId} not found. Call run_start first.`);
+  return snap;
+}
+
+export async function startRun(
+  uid: string,
+  input: { kind: string; site?: string; jobId?: string; skillVersion?: string },
+  agent: { id: string; name: string },
+): Promise<string> {
+  const ref = await userCol(uid, "runs").add({
+    kind: input.kind,
+    site: input.site ? siteKey(input.site) : null,
+    jobId: input.jobId ?? null,
+    skillVersion: input.skillVersion ?? null,
+    agent: agent.name,
+    agentId: agent.id,
+    startedAt: FieldValue.serverTimestamp(),
+    finishedAt: null,
+    result: null,
+    summary: null,
+  });
+  return ref.id;
+}
+
+export async function logRun(
+  uid: string,
+  input: { runId: string; level: string; step: string; message: string; data?: Record<string, unknown>; screenshotUrl?: string },
+  actor: string,
+): Promise<string> {
+  await requireRun(uid, input.runId);
+  const ref = await userCol(uid, "run_logs").add({
+    runId: input.runId,
+    at: FieldValue.serverTimestamp(),
+    level: input.level,
+    step: input.step,
+    message: input.message,
+    data: input.data ? redact(input.data) : null,
+    screenshotUrl: input.screenshotUrl ?? null,
+    agent: actor,
+  });
+  return ref.id;
+}
+
+export async function finishRun(uid: string, runId: string, result: string, summary: string) {
+  const snap = await requireRun(uid, runId);
+  if (snap.get("finishedAt")) throw new DataError(`Run ${runId} is already finished.`);
+  await snap.ref.update({ result, summary, finishedAt: FieldValue.serverTimestamp() });
+}
+
+/** Debug bundle: the run, its steps in order, the job and the site playbook. */
+export async function runBundle(uid: string, runId: string) {
+  const snap = await requireRun(uid, runId);
+  const run = snap.data()!;
+  const logsSnap = await userCol(uid, "run_logs").where("runId", "==", runId).get();
+  const logs = logsSnap.docs
+    .sort((a, b) => millis(a.get("at")) - millis(b.get("at")))
+    .map((d) => ({ id: d.id, ...d.data() }));
+  const job = typeof run.jobId === "string" ? await getJobRaw(uid, run.jobId) : null;
+  const playbook = typeof run.site === "string" ? await buildPlaybook(uid, run.site) : null;
+  return { run: { id: snap.id, ...run }, logs, job, playbook };
 }

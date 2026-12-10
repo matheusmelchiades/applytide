@@ -1,10 +1,9 @@
 import "server-only";
 import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue } from "firebase-admin/firestore";
-import { requireOwner } from "@/lib/auth/session";
-import { OWNER_ACTOR } from "@/lib/domain";
-import { getDb } from "@/lib/firestore";
-import { fail, iso, ms, str } from "./util";
+import { isDocId, userCol } from "./db";
+import { jobExists } from "./jobs";
+import { DataError, fail, iso, ms, str } from "./util";
 
 export type Blocker = {
   id: string;
@@ -47,20 +46,18 @@ export function sortBlockers(list: Blocker[]): Blocker[] {
   });
 }
 
-export async function openBlockers(): Promise<Blocker[]> {
-  await requireOwner();
+export async function openBlockers(uid: string): Promise<Blocker[]> {
   try {
-    const snap = await getDb().collection("blockers").where("status", "==", "open").get();
+    const snap = await userCol(uid, "blockers").where("status", "==", "open").get();
     return sortBlockers(snap.docs.map((d) => toBlocker(d.id, d.data())));
   } catch (error) {
     fail("openBlockers", error);
   }
 }
 
-export async function jobBlockers(jobId: string): Promise<Blocker[]> {
-  await requireOwner();
+export async function jobBlockers(uid: string, jobId: string): Promise<Blocker[]> {
   try {
-    const snap = await getDb().collection("blockers").where("jobId", "==", jobId).get();
+    const snap = await userCol(uid, "blockers").where("jobId", "==", jobId).get();
     const all = snap.docs.map((d) => toBlocker(d.id, d.data()));
     return [...sortBlockers(all.filter((b) => b.status === "open")), ...all.filter((b) => b.status === "done").sort((a, b) => ms(b.doneAt) - ms(a.doneAt))];
   } catch (error) {
@@ -68,23 +65,43 @@ export async function jobBlockers(jobId: string): Promise<Blocker[]> {
   }
 }
 
-export async function runBlockers(runId: string): Promise<Blocker[]> {
-  await requireOwner();
+export async function runBlockers(uid: string, runId: string): Promise<Blocker[]> {
   try {
-    const snap = await getDb().collection("blockers").where("runId", "==", runId).get();
+    const snap = await userCol(uid, "blockers").where("runId", "==", runId).get();
     return sortBlockers(snap.docs.map((d) => toBlocker(d.id, d.data())));
   } catch (error) {
     fail("runBlockers", error);
   }
 }
 
-/** Same as the MCP tool blocker_done, recorded as the owner. */
-export async function markBlockerDone(id: string) {
-  await requireOwner();
-  const ref = getDb().collection("blockers").doc(id);
+/** Close a blocker. Shared by the control app (actor USER_ACTOR) and the MCP tool blocker_done. */
+export async function markBlockerDone(uid: string, id: string, actor: string, note: string | null = null) {
+  if (!isDocId(id)) return { ok: false as const };
+  const ref = userCol(uid, "blockers").doc(id);
   const snap = await ref.get();
   if (!snap.exists) return { ok: false as const };
   if (snap.get("status") === "done") return { ok: true as const, changed: false };
-  await ref.update({ status: "done", doneAt: FieldValue.serverTimestamp(), doneBy: OWNER_ACTOR, doneNote: null });
+  await ref.update({ status: "done", doneAt: FieldValue.serverTimestamp(), doneBy: actor, doneNote: note });
   return { ok: true as const, changed: true };
+}
+
+/** Add an item to the user's "Needs you" list. The run is checked by the caller. */
+export async function addBlocker(
+  uid: string,
+  input: { runId: string; what: string; jobId?: string; link?: string; dueDate?: string },
+  actor: string,
+): Promise<string> {
+  if (input.jobId && !(await jobExists(uid, input.jobId))) throw new DataError(`Job ${input.jobId} not found.`);
+  const ref = await userCol(uid, "blockers").add({
+    what: input.what,
+    jobId: input.jobId ?? null,
+    link: input.link ?? null,
+    dueDate: input.dueDate ?? null,
+    status: "open",
+    runId: input.runId,
+    createdBy: actor,
+    createdAt: FieldValue.serverTimestamp(),
+    doneAt: null,
+  });
+  return ref.id;
 }

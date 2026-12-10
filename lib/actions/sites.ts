@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { requireOwner } from "@/lib/auth/session";
+import { requireUser } from "@/lib/auth/session";
 import { confirmLearning, deleteLearning, editLearning, type LearningKind } from "@/lib/data/sites";
 import { LEARNING_KINDS } from "@/lib/domain";
 import type { ActionResult } from "./jobs";
@@ -20,22 +20,22 @@ async function run(where: string, fn: () => Promise<boolean>): Promise<ActionRes
 }
 
 export async function confirmLearningAction(id: string): Promise<ActionResult> {
-  await requireOwner();
+  const { uid } = await requireUser();
   if (!ID.test(id)) return { ok: false, error: "invalid" };
-  return run("confirmLearning", () => confirmLearning(id));
+  return run("confirmLearning", () => confirmLearning(uid, id));
 }
 
 export async function editLearningAction(id: string, kind: string, text: string): Promise<ActionResult> {
-  await requireOwner();
+  const { uid } = await requireUser();
   const clean = typeof text === "string" ? text.trim() : "";
   if (!ID.test(id) || !(LEARNING_KINDS as readonly string[]).includes(kind) || !clean || clean.length > 1000) {
     return { ok: false, error: "invalid" };
   }
-  return run("editLearning", () => editLearning(id, kind as LearningKind, clean));
+  return run("editLearning", () => editLearning(uid, id, kind as LearningKind, clean));
 }
 
 export async function deleteLearningAction(id: string): Promise<ActionResult> {
-  await requireOwner();
+  const { uid } = await requireUser();
   if (!ID.test(id)) return { ok: false, error: "invalid" };
-  return run("deleteLearning", () => deleteLearning(id));
+  return run("deleteLearning", () => deleteLearning(uid, id));
 }

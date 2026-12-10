@@ -12,6 +12,7 @@ import { paginate } from "@/lib/data/util";
 import { RUN_KINDS, RUN_RESULTS } from "@/lib/domain";
 import { fmtDateTime } from "@/lib/format";
 import type { Dict } from "@/lib/i18n/dictionaries";
+import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { fmt } from "@/lib/i18n/types";
 
@@ -31,9 +32,10 @@ function one(v: string | string[] | undefined): string {
 
 async function Runs({ searchParams }: { searchParams: PageProps<"/runs">["searchParams"] }) {
   const sp = await searchParams;
+  const { uid } = await requireUser();
   const { lang, t } = await getDict();
   await io();
-  const all = await listRuns();
+  const all = await listRuns(uid);
 
   const result = (RUN_RESULTS as readonly string[]).includes(one(sp.result)) ? one(sp.result) : "";
   const kind = (RUN_KINDS as readonly string[]).includes(one(sp.kind)) ? one(sp.kind) : "";
@@ -48,7 +50,7 @@ async function Runs({ searchParams }: { searchParams: PageProps<"/runs">["search
       (!aid || (r.agentId ?? "").startsWith(aid)),
   );
   const page = paginate(list, Number(one(sp.page) || 1));
-  const names = await jobNames(page.items.map((r) => r.jobId));
+  const names = await jobNames(uid, page.items.map((r) => r.jobId));
   const agents = [...new Set(all.map((r) => r.agent).filter((a): a is string => Boolean(a)))].sort();
   const count = (k: string) => all.filter((r) => r.result === k).length;
   const base = { kind: kind || null, agent: agent || null, aid: aid || null };

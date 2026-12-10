@@ -1,47 +1,14 @@
-import { FieldValue } from "firebase-admin/firestore";
+import "server-only";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getDb } from "@/lib/firestore";
-import type { Agent } from "../auth";
-import { ok, safe, ToolError } from "../tool";
-import { normalizeText, urlKey } from "../util";
-import { requireRun } from "../records";
-
+import { findJobs, setJobStage, upsertJob } from "@/lib/data/jobs";
+import { requireRun } from "@/lib/data/runs";
 import { STAGES } from "@/lib/domain";
-
-export { STAGES };
-
-function summary(id: string, d: FirebaseFirestore.DocumentData) {
-  return {
-    job_id: id,
-    title: d.title,
-    company: d.company,
-    url: d.url ?? null,
-    channel: d.channel ?? null,
-    stage: d.stage,
-    updated_at: d.updatedAt ?? null,
-  };
-}
+import type { Agent } from "../auth";
+import { ok, requireWrite, safe, ToolError } from "../tool";
 
 export function registerJobTools(server: McpServer, agent: Agent) {
-  const db = getDb();
-  const jobs = db.collection("jobs");
-
-  async function findExisting(url?: string, company?: string, title?: string) {
-    if (url) {
-      const byUrl = await jobs.where("urlKey", "==", urlKey(url)).limit(5).get();
-      if (!byUrl.empty) return byUrl.docs;
-    }
-    if (company && title) {
-      const byName = await jobs
-        .where("companyKey", "==", normalizeText(company))
-        .where("titleKey", "==", normalizeText(title))
-        .limit(5)
-        .get();
-      if (!byName.empty) return byName.docs;
-    }
-    return [];
-  }
+  const { uid } = agent;
 
   server.registerTool(
     "job_find",
@@ -49,19 +16,15 @@ export function registerJobTools(server: McpServer, agent: Agent) {
       description:
         "Check whether a job is already tracked, by link or by company + title. Call before applying to avoid duplicates. With only company, lists that company's jobs.",
       inputSchema: {
-        url: z.string().optional(),
-        company: z.string().optional(),
-        title: z.string().optional(),
+        url: z.string().max(2000).optional(),
+        company: z.string().max(500).optional(),
+        title: z.string().max(500).optional(),
       },
     },
     safe("job_find", async ({ url, company, title }) => {
       if (!url && !company) throw new ToolError("Pass url, or company (optionally with title).");
-
-      let docs = await findExisting(url, company, title);
-      if (!docs.length && company && !title) {
-        docs = (await jobs.where("companyKey", "==", normalizeText(company)).limit(20).get()).docs;
-      }
-      return ok({ found: docs.length > 0, jobs: docs.map((d) => summary(d.id, d.data())) });
+      const jobs = await findJobs(uid, { url, company, title });
+      return ok({ found: jobs.length > 0, jobs });
     }),
   );
 
@@ -73,71 +36,27 @@ export function registerJobTools(server: McpServer, agent: Agent) {
       inputSchema: {
         run_id: z.string(),
         job_id: z.string().optional(),
-        title: z.string(),
-        company: z.string(),
-        url: z.string().url().optional(),
-        channel: z.string().optional().describe("Where it came from, e.g. LinkedIn, Get on Board, Ashby"),
-        region: z.string().optional().describe("e.g. LATAM, Europe, US, Worldwide"),
-        salary: z.string().optional().describe("As written in the posting; never invent"),
+        title: z.string().max(500),
+        company: z.string().max(500),
+        url: z.string().url().max(2000).optional(),
+        channel: z.string().max(200).optional().describe("Where it came from, e.g. LinkedIn, Get on Board, Ashby"),
+        region: z.string().max(200).optional().describe("e.g. LATAM, Europe, US, Worldwide"),
+        salary: z.string().max(500).optional().describe("As written in the posting; never invent"),
         rating: z.number().int().min(1).max(5).optional().describe("Fit, 1 to 5 stars"),
-        weak_points: z.array(z.string()).optional().describe("Requirements Matt does not meet"),
-        notes: z.string().optional(),
+        weak_points: z.array(z.string().max(500)).max(50).optional().describe("Requirements the user does not meet"),
+        notes: z.string().max(5000).optional(),
       },
     },
-    safe("job_upsert", async (input) => {
-      const run = await requireRun(input.run_id);
-      // A run started before the job existed gets linked to it, so run_get can show the job.
-      const linkRun = async (jobId: string) => {
-        if (!run.get("jobId")) await run.ref.update({ jobId });
-      };
-
-      const fields: Record<string, unknown> = {
-        title: input.title,
-        company: input.company,
-        titleKey: normalizeText(input.title),
-        companyKey: normalizeText(input.company),
-        updatedAt: FieldValue.serverTimestamp(),
-        lastRunId: input.run_id,
-      };
-      if (input.url) {
-        fields.url = input.url;
-        fields.urlKey = urlKey(input.url);
-      }
-      for (const key of ["channel", "region", "salary", "rating", "notes"] as const) {
-        if (input[key] !== undefined) fields[key] = input[key];
-      }
-      if (input.weak_points) fields.weakPoints = input.weak_points;
-
-      let ref: FirebaseFirestore.DocumentReference | undefined;
-      if (input.job_id) {
-        ref = jobs.doc(input.job_id);
-        if (!(await ref.get()).exists) throw new ToolError(`Job ${input.job_id} not found.`);
-      } else {
-        ref = (await findExisting(input.url, input.company, input.title))[0]?.ref;
-      }
-
-      if (ref) {
-        await ref.update(fields);
-        await linkRun(ref.id);
-        return ok({ job_id: ref.id, created: false });
-      }
-
-      const created = await jobs.add({
-        ...fields,
-        stage: "queued",
-        createdAt: FieldValue.serverTimestamp(),
-        createdBy: agent.name,
-      });
-      await db.collection("events").add({
-        jobId: created.id,
-        type: "created",
+    safe("job_upsert", async ({ run_id, ...input }) => {
+      requireWrite(agent);
+      const run = await requireRun(uid, run_id);
+      const res = await upsertJob(uid, input, {
         actor: agent.name,
-        note: null,
-        runId: input.run_id,
-        at: FieldValue.serverTimestamp(),
+        runId: run_id,
+        runRef: run.ref,
+        runJobId: typeof run.get("jobId") === "string" ? run.get("jobId") : null,
       });
-      await linkRun(created.id);
-      return ok({ job_id: created.id, created: true });
+      return ok({ job_id: res.jobId, created: res.created });
     }),
   );
 
@@ -149,36 +68,16 @@ export function registerJobTools(server: McpServer, agent: Agent) {
       inputSchema: {
         job_id: z.string(),
         stage: z.enum(STAGES),
-        note: z.string().optional(),
+        note: z.string().max(2000).optional(),
         run_id: z.string().optional().describe("Required when called from a run"),
       },
     },
     safe("job_set_stage", async ({ job_id, stage, note, run_id }) => {
-      if (run_id) await requireRun(run_id);
-      const ref = jobs.doc(job_id);
-      const snap = await ref.get();
-      if (!snap.exists) throw new ToolError(`Job ${job_id} not found.`);
-
-      const from = snap.get("stage");
-      const now = FieldValue.serverTimestamp();
-      const update: Record<string, unknown> = { stage, updatedAt: now };
-      if (stage === "applied" && !snap.get("appliedAt")) update.appliedAt = now;
-
-      const batch = db.batch();
-      batch.update(ref, update);
-      const eventRef = db.collection("events").doc();
-      batch.set(eventRef, {
-        jobId: job_id,
-        type: stage === "applied" ? "sent" : "stage",
-        from,
-        to: stage,
-        actor: agent.name,
-        note: note ?? null,
-        runId: run_id ?? null,
-        at: now,
-      });
-      await batch.commit();
-      return ok({ job_id, from, to: stage, event_id: eventRef.id });
+      requireWrite(agent);
+      if (run_id) await requireRun(uid, run_id);
+      const res = await setJobStage(uid, job_id, stage, { note: note ?? null, actor: agent.name, runId: run_id ?? null });
+      if (!res.found) throw new ToolError(`Job ${job_id} not found.`);
+      return ok({ job_id, from: res.from, to: stage, event_id: res.eventId });
     }),
   );
 }

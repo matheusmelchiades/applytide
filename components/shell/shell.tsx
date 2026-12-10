@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOut } from "@/app/login/actions";
-import { requireOwner } from "@/lib/auth/session";
+import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { Mark, Wordmark } from "../brand";
 import { LangSwitch } from "../lang-switch";
@@ -9,7 +9,7 @@ import { NavLinks } from "./nav-links";
 
 /** Sidebar (desktop) / top bar (mobile) around every signed-in page. */
 export async function Shell({ children }: { children: ReactNode }) {
-  const owner = await requireOwner();
+  const user = await requireUser();
   const { lang, t } = await getDict();
   const items = [
     { href: "/", label: t.nav.inbox },
@@ -52,7 +52,7 @@ export async function Shell({ children }: { children: ReactNode }) {
         </nav>
         <div className="side-foot">
           <span className="mono" style={{ fontSize: 10.5, color: "var(--on-panel-muted)", overflowWrap: "anywhere" }}>
-            {t.common.signedInAs} {owner.email}
+            {t.common.signedInAs} {user.email}
           </span>
           <form action={signOut}>
             <button type="submit" className="go on-dark" style={{ width: "100%" }}>

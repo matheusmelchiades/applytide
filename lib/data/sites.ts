@@ -1,11 +1,10 @@
 import "server-only";
 import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue } from "firebase-admin/firestore";
-import { requireOwner } from "@/lib/auth/session";
-import { LEARNING_KINDS, OWNER_ACTOR } from "@/lib/domain";
-import { getDb } from "@/lib/firestore";
+import { LEARNING_KINDS, USER_ACTOR } from "@/lib/domain";
 import { siteKey } from "@/lib/mcp/util";
-import { fail, iso, ms, str, strList } from "./util";
+import { isDocId, userCol } from "./db";
+import { DataError, fail, iso, ms, str, strList } from "./util";
 
 export type LearningKind = (typeof LEARNING_KINDS)[number];
 
@@ -72,11 +71,9 @@ export function toLearning(id: string, d: DocumentData): Learning {
   };
 }
 
-export async function listSites(): Promise<{ sites: Site[]; learnings: Map<string, Learning[]> }> {
-  await requireOwner();
+export async function listSites(uid: string): Promise<{ sites: Site[]; learnings: Map<string, Learning[]> }> {
   try {
-    const db = getDb();
-    const [sitesSnap, learnSnap] = await Promise.all([db.collection("sites").get(), db.collection("site_learnings").get()]);
+    const [sitesSnap, learnSnap] = await Promise.all([userCol(uid, "sites").get(), userCol(uid, "site_learnings").get()]);
     const learnings = new Map<string, Learning[]>();
     for (const d of learnSnap.docs) {
       const l = toLearning(d.id, d.data());
@@ -93,11 +90,10 @@ export async function listSites(): Promise<{ sites: Site[]; learnings: Map<strin
   }
 }
 
-export async function getSite(key: string): Promise<{ site: Site; learnings: Learning[] } | null> {
-  await requireOwner();
+export async function getSite(uid: string, key: string): Promise<{ site: Site; learnings: Learning[] } | null> {
+  if (!isDocId(key)) return null;
   try {
-    const db = getDb();
-    const [snap, learnSnap] = await Promise.all([db.collection("sites").doc(key).get(), db.collection("site_learnings").where("siteId", "==", key).get()]);
+    const [snap, learnSnap] = await Promise.all([userCol(uid, "sites").doc(key).get(), userCol(uid, "site_learnings").where("siteId", "==", key).get()]);
     const learnings = learnSnap.docs
       .map((d) => toLearning(d.id, d.data()))
       .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || ms(b.createdAt) - ms(a.createdAt));
@@ -108,32 +104,95 @@ export async function getSite(key: string): Promise<{ site: Site; learnings: Lea
   }
 }
 
-async function learningRef(id: string) {
-  const ref = getDb().collection("site_learnings").doc(id);
+async function learningRef(uid: string, id: string) {
+  if (!isDocId(id)) return null;
+  const ref = userCol(uid, "site_learnings").doc(id);
   const snap = await ref.get();
   return snap.exists ? ref : null;
 }
 
-export async function confirmLearning(id: string) {
-  await requireOwner();
-  const ref = await learningRef(id);
+export async function confirmLearning(uid: string, id: string) {
+  const ref = await learningRef(uid, id);
   if (!ref) return false;
-  await ref.update({ confirmed: true, failures: 0, confirmedBy: OWNER_ACTOR, confirmedAt: FieldValue.serverTimestamp() });
+  await ref.update({ confirmed: true, failures: 0, confirmedBy: USER_ACTOR, confirmedAt: FieldValue.serverTimestamp() });
   return true;
 }
 
-export async function editLearning(id: string, kind: LearningKind, text: string) {
-  await requireOwner();
-  const ref = await learningRef(id);
+export async function editLearning(uid: string, id: string, kind: LearningKind, text: string) {
+  const ref = await learningRef(uid, id);
   if (!ref) return false;
-  await ref.update({ kind, text, updatedBy: OWNER_ACTOR, updatedAt: FieldValue.serverTimestamp() });
+  await ref.update({ kind, text, updatedBy: USER_ACTOR, updatedAt: FieldValue.serverTimestamp() });
   return true;
 }
 
-export async function deleteLearning(id: string) {
-  await requireOwner();
-  const ref = await learningRef(id);
+export async function deleteLearning(uid: string, id: string) {
+  const ref = await learningRef(uid, id);
   if (!ref) return false;
   await ref.delete();
   return true;
+}
+
+// --- Used by the MCP tools ---------------------------------------------------
+
+/**
+ * The playbook an agent reads before opening a site: access, status,
+ * fields, known blocks and learnings, confirmed items first.
+ */
+export async function buildPlaybook(uid: string, input: string) {
+  const key = siteKey(input);
+  if (!isDocId(key)) return { site: key, known: false, note: "Not a valid site. Pass a domain or URL." };
+  const [siteSnap, learningsSnap] = await Promise.all([
+    userCol(uid, "sites").doc(key).get(),
+    userCol(uid, "site_learnings").where("siteId", "==", key).get(),
+  ]);
+
+  const learnings = learningsSnap.docs
+    .map((d) => {
+      const l = d.data();
+      return {
+        id: d.id,
+        kind: l.kind,
+        text: l.text,
+        confirmed: l.confirmed === true,
+        // Unconfirmed items that failed twice are flagged, not hidden.
+        suspect: l.confirmed !== true && Number(l.failures ?? 0) >= 2,
+        evidence_run_id: l.evidenceRunId ?? null,
+      };
+    })
+    .sort((a, b) => Number(b.confirmed) - Number(a.confirmed));
+
+  if (!siteSnap.exists && learnings.length === 0) {
+    return { site: key, known: false, note: "No playbook yet. Record what you learn with site_learn." };
+  }
+
+  const site = siteSnap.data() ?? {};
+  return {
+    site: key,
+    known: true,
+    kind: site.kind ?? null,
+    status: site.status ?? "unknown",
+    last_checked_at: site.lastCheckedAt ?? null,
+    access: site.access ?? null,
+    fields: site.fields ?? [],
+    known_blocks: site.knownBlocks ?? [],
+    learnings,
+  };
+}
+
+/** Record a learning (unconfirmed) and make sure the site exists. The run is checked by the caller. */
+export async function learnSite(uid: string, input: { runId: string; site: string; kind: LearningKind; text: string }, actor: string) {
+  const key = siteKey(input.site);
+  if (!cleanSiteKey(key)) throw new DataError("Not a valid site. Pass a domain or URL.");
+  await userCol(uid, "sites").doc(key).set({ domain: key, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  const ref = await userCol(uid, "site_learnings").add({
+    siteId: key,
+    kind: input.kind,
+    text: input.text,
+    evidenceRunId: input.runId,
+    confirmed: false,
+    failures: 0,
+    createdBy: actor,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  return { learningId: ref.id, site: key };
 }
