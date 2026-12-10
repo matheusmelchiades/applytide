@@ -1,7 +1,9 @@
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
+import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 
 let db: Firestore | undefined;
+let auth: Auth | undefined;
 
 type ServiceAccountJson = {
   project_id?: string;
@@ -36,8 +38,8 @@ function initApp(): App {
   const existing = getApps()[0];
   if (existing) return existing;
 
-  // Local runs against the Firestore emulator need no credentials.
-  if (process.env.FIRESTORE_EMULATOR_HOST) {
+  // Local runs against the Firebase emulators need no credentials.
+  if (process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) {
     const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || "demo-applytide";
     return initializeApp({ projectId });
   }
@@ -49,4 +51,10 @@ function initApp(): App {
 export function getDb(): Firestore {
   db ??= getFirestore(initApp());
   return db;
+}
+
+/** firebase-admin Auth, used only to verify sign-ins and session cookies. */
+export function getAdminAuth(): Auth {
+  auth ??= getAuth(initApp());
+  return auth;
 }
