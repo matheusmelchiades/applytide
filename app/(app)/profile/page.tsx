@@ -218,6 +218,39 @@ async function ProfileView({ searchParams }: { searchParams: PageProps<"/profile
             }
           />
         </Section>
+        <div id="search" style={{ scrollMarginTop: 16 }}>
+          <Section title={p.search}>
+            <EditSection
+              section="search"
+              title={p.search}
+              t={editLabels}
+              view={
+                <div className="col" style={{ gap: 14 }}>
+                  <ChipList label={p.skipWhen} items={profile.search.skipWhen} t={t} />
+                  <ChipList label={p.sources} items={profile.search.sources} t={t} />
+                  <div>
+                    <div className="kv">
+                      <span>{p.dailyTarget}</span>
+                      <span>{profile.search.dailyTarget ?? p.notSet}</span>
+                    </div>
+                    <div className="kv">
+                      <span>{p.perSiteLimit}</span>
+                      <span>{profile.search.perSiteLimit ?? p.notSet}</span>
+                    </div>
+                  </div>
+                </div>
+              }
+              form={
+                <>
+                  <LinesField name="skipWhen" label={p.skipWhen} hint={p.skipWhenHint} value={profile.search.skipWhen.map((x) => [x])} />
+                  <LinesField name="sources" label={p.sources} hint={p.sourcesHint} value={profile.search.sources.map((x) => [x])} />
+                  <NumberField name="dailyTarget" label={p.dailyTarget} hint={p.dailyTargetHint} max={100} value={profile.search.dailyTarget} />
+                  <NumberField name="perSiteLimit" label={p.perSiteLimit} hint={p.perSiteLimitHint} max={50} value={profile.search.perSiteLimit} />
+                </>
+              }
+            />
+          </Section>
+        </div>
       </div>
 
       <section id="answers" className="col" aria-labelledby="answers-title" style={{ gap: 10, scrollMarginTop: 16 }}>
@@ -345,6 +378,19 @@ function LinesField({ name, label, hint, value }: { name: string; label: string;
         defaultValue={value.map((r) => r.filter((c, i) => c || i < r.length - 1).join(" | ").replace(/( \| )+$/, "")).join("\n")}
         aria-describedby={`${id}-hint`}
       />
+      <span id={`${id}-hint`} className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+        {hint}
+      </span>
+    </div>
+  );
+}
+
+function NumberField({ name, label, hint, max, value }: { name: string; label: string; hint: string; max: number; value: number | null }) {
+  const id = `num-${name}`;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} className="input" name={name} type="number" inputMode="numeric" min={1} max={max} step={1} defaultValue={value ?? ""} aria-describedby={`${id}-hint`} style={{ maxWidth: 160 }} />
       <span id={`${id}-hint`} className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
         {hint}
       </span>
