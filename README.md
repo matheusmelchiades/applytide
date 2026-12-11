@@ -1,4 +1,13 @@
-# ApplyTide
+<p align="center">
+  <img src="docs/assets/hero.svg" alt="ApplyTide: a job link goes to the AI assistant, which fills in and sends the application, keeps every application in one tracker, and asks you when it needs you." width="100%">
+</p>
+
+<p align="center">
+  <a href="https://applytide.vercel.app"><img alt="Try it free" src="https://img.shields.io/badge/Try_it-applytide.vercel.app-F4A259?style=for-the-badge"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-14212B?style=for-the-badge"></a>
+  <img alt="Open source" src="https://img.shields.io/badge/open_source-yes-2F6B4F?style=for-the-badge">
+  <img alt="Works with Claude through MCP" src="https://img.shields.io/badge/works_with-Claude_(MCP)-5A6670?style=for-the-badge">
+</p>
 
 **An open-source AI assistant that helps you apply to jobs, keeps track of every application, and tells you when it needs you. Everything it sends is true and comes from your own information.**
 
@@ -13,6 +22,16 @@
 - **Who it's for:** anyone looking for a job. It's free and open source, and each person gets their own private space.
 - **What it is not:** a tool to send hundreds of applications or to cut corners. It only uses information you gave and approved, and it never makes anything up.
 - **Why I built it this way:** it's the same job a *Forward Deployed Engineer* does for a company: take a real process, understand where it hurts, and put AI to work in it safely, with people in control.
+
+**[Try it yourself →](https://applytide.vercel.app)** Sign in with Google and you get your own empty, private workspace.
+
+## See it in action
+
+One application going through ApplyTide, from the job link to "Applied". It's a real run against the app, with fictional data.
+
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Demo: the assistant checks the job isn't tracked yet, adds it, fills in the form with approved answers, stops at a CAPTCHA and hands it to the user, then sends the application and moves it to Applied." width="100%">
+</p>
 
 ## My story
 
@@ -79,6 +98,17 @@ flowchart LR
 | | Decide on interviews and offers |
 
 When the assistant hits something on your side, it doesn't guess. It puts it in a **"Needs you"** list with what's needed, the link and the deadline, and moves on to the next job.
+
+## What it looks like
+
+All screenshots use fictional data.
+
+| | |
+| --- | --- |
+| <img src="docs/assets/screens/inbox.png" alt="Inbox: everything that needs you, with deadlines first"> | <img src="docs/assets/screens/pipeline.png" alt="Pipeline: every application by stage"> |
+| **Inbox.** Only what needs you, deadlines first. | **Pipeline.** Every application, by stage. |
+| <img src="docs/assets/screens/run.png" alt="A run: each step the assistant took, and what stopped it"> | <img src="docs/assets/screens/sources.png" alt="Sources: what the assistant knows about each website"> |
+| **Run history.** Each step the assistant took, and why it stopped. | **Sources.** What it has learned about each website. |
 
 ## How I approached it
 
@@ -147,6 +177,14 @@ What I'll measure once there is enough real use:
 - how often the assistant finishes an application without needing a person;
 - which problems happen most, and how many it learned to avoid;
 - how quickly each application shows up correctly in the tracker.
+
+## About me
+
+I'm **Matheus Melchiades (Matt)**, a full-stack developer based in Brazil with 8+ years of experience, working remotely with teams across Asia, Europe and Latin America. I work in TypeScript end to end: React and Next.js, Node.js and NestJS, MongoDB and Firebase. I use Claude Code every day and build my own skills and MCP servers.
+
+I'm open to **Forward Deployed Engineer, AI engineering and full-stack roles**, remote, full-time or contract.
+
+[LinkedIn](https://www.linkedin.com/in/matheus-maciel-developer) · [Portfolio](https://matheusmelchiades.github.io) · [GitHub](https://github.com/matheusmelchiades)
 
 ---
 
