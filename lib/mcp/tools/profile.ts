@@ -14,7 +14,7 @@ export function registerProfileTools(server: McpServer, agent: Agent) {
     "profile_get",
     {
       description:
-        "The user's profile: contact, location, salary expectations, CVs, years per technology, standard answers and the 'never claim' list. Read it before filling any form.",
+        "The user's profile: contact, location, salary expectations, CVs, years per technology, the 'never claim' list and search settings (search.skipWhen rules, search.sources in priority order, search.dailyTarget, search.perSiteLimit). Read it before any routine.",
       inputSchema: {},
     },
     safe("profile_get", async () => {

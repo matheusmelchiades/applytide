@@ -73,6 +73,14 @@ async function main() {
   // 3. Profile
   const empty = await call("profile_get");
   check("empty profile tells the agent to ask", empty.isError && empty.text.includes("Ask the user"));
+  const applyNoProfile = await call("run_start", { kind: "apply" });
+  check("apply runs need a profile", applyNoProfile.isError && applyNoProfile.text.includes("Profile is empty"));
+  const searchNoProfile = await call("run_start", { kind: "search" });
+  check("search runs need a profile", searchNoProfile.isError && searchNoProfile.text.includes("Profile is empty"));
+  const syncNoProfile = await call("run_start", { kind: "sync" });
+  check("sync runs work without a profile", !syncNoProfile.isError && typeof syncNoProfile.data.run_id === "string");
+  // Remove it so the run counts checked further down stay as they were.
+  await userCol(uidA, "runs").doc(String(syncNoProfile.data.run_id)).delete();
   await userCol(uidA, "profile").doc("main").set({ name: "Test User", location: "Testville" });
   await userCol(uidB, "profile").doc("main").set({ name: "Other Test User", location: "Elsewhere" });
   const profile = await call("profile_get");

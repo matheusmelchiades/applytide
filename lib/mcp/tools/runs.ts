@@ -1,6 +1,7 @@
 import "server-only";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { getProfileRaw } from "@/lib/data/profile";
 import { jobExists } from "@/lib/data/jobs";
 import { finishRun, logRun, runBundle, startRun } from "@/lib/data/runs";
 import { LOG_LEVELS, RUN_KINDS, RUN_RESULTS } from "@/lib/domain";
@@ -24,6 +25,9 @@ export function registerRunTools(server: McpServer, agent: Agent) {
     },
     safe("run_start", async ({ kind, site, job_id, skill_version }) => {
       requireWrite(agent);
+      if ((kind === "apply" || kind === "search") && !(await getProfileRaw(uid))) {
+        throw new ToolError("Profile is empty. Ask the user to fill it in before applying or searching; do not guess.");
+      }
       if (job_id && !(await jobExists(uid, job_id))) throw new ToolError(`Job ${job_id} not found.`);
       const runId = await startRun(uid, { kind, site, jobId: job_id, skillVersion: skill_version }, agent);
       return ok({ run_id: runId });
