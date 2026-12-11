@@ -68,7 +68,7 @@ async function main() {
   check("instructions name no person", !/\bmatt\b/i.test(instructions) && instructions.includes("the user"));
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();
-  check("exposes 14 tools", names.length === 14, names);
+  check("exposes 15 tools", names.length === 15, names);
 
   // 3. Profile
   const empty = await call("profile_get");
@@ -169,6 +169,28 @@ async function main() {
   check("run_finish closes the run", finished.data.result === "blocked");
   const twice = await call("run_finish", { run_id: runId, result: "ok", summary: "again" });
   check("a run cannot be finished twice", twice.isError);
+
+  const listed = await call("job_list", { stage: "applied" });
+  const listedIds = (listed.data.jobs as { job_id: string }[]).map((j) => j.job_id);
+  check("job_list lists the jobs in a stage", listed.data.stage === "applied" && listedIds.includes(jobId));
+  const queued = await call("job_list", { stage: "queued" });
+  check("job_list leaves out other stages", !(queued.data.jobs as { job_id: string }[]).some((j) => j.job_id === jobId));
+
+  // A search or apply run can't finish ok without logging what it did.
+  const empty1 = (await call("run_start", { kind: "search" })).data.run_id as string;
+  const emptyOk = await call("run_finish", { run_id: empty1, result: "ok", summary: "nothing" });
+  check("an apply or search run with no steps can't finish ok", emptyOk.isError && emptyOk.text.includes("run_log"));
+  const emptyBlocked = await call("run_finish", { run_id: empty1, result: "blocked", summary: "no browser" });
+  check("it can still finish blocked", !emptyBlocked.isError && emptyBlocked.data.result === "blocked");
+  const logged = (await call("run_start", { kind: "search" })).data.run_id as string;
+  await call("run_log", { run_id: logged, level: "info", step: "search", message: "Searched one source" });
+  const loggedOk = await call("run_finish", { run_id: logged, result: "ok", summary: "searched" });
+  check("with a logged step it finishes ok", !loggedOk.isError && loggedOk.data.result === "ok");
+  // Remove both so the run counts checked further down stay as they were.
+  for (const id of [empty1, logged]) {
+    await userCol(uidA, "runs").doc(id).delete();
+    for (const d of (await userCol(uidA, "run_logs").where("runId", "==", id).get()).docs) await d.ref.delete();
+  }
 
   const bundle = await call("run_get", { run_id: runId });
   const logs = bundle.data.logs as { data: Record<string, unknown> }[];

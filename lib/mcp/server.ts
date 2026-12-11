@@ -9,7 +9,7 @@ import { registerRunTools } from "./tools/runs";
 import { registerSiteTools } from "./tools/sites";
 
 /** Shown on the Agents page; bump when tools change. */
-export const MCP_VERSION = "0.3.0";
+export const MCP_VERSION = "0.4.0";
 
 // Rules every agent gets on connect, whatever client it runs in. Personal
 // rules (what the user never claims, their location) live in each user's
@@ -19,10 +19,10 @@ export const INSTRUCTIONS = `ApplyTide tracks the user's job applications. Every
 Workflow for any routine:
 1. run_start, and keep the run_id. Routines that apply or search need a profile: fill it first.
 2. profile_get: the only source of facts about the user, with confirmed answers, the "never claim" list and search settings (search.skipWhen, search.sources, search.dailyTarget, search.perSiteLimit).
-3. Before applying: job_find (never apply twice) and site_get (the site's playbook). Skip jobs that break a search.skipWhen rule, naming the rule in run_log.
+3. The tracker is the only record of past work: job_list stage=queued for jobs waiting to be applied to, job_find before applying (never apply twice), site_get for the site's playbook. Skip jobs that break a search.skipWhen rule, naming the rule in run_log.
 4. Do the work, calling run_log at each step. Use answer_find for form questions.
 5. job_upsert and job_set_stage as the job moves; site_learn for anything new about the site.
-6. run_finish with ok, blocked or error.
+6. run_finish: ok only if the work got done (an apply or search run with no run_log steps can't finish ok), blocked if it waits on the user (with blocker_add), error if something broke. Without a browser nothing can be submitted: that run is blocked, not ok.
 
 Rules:
 - Never invent facts, numbers, metrics or experience. If the profile or a confirmed answer does not cover a fact about the user, don't guess: blocker_add with the exact question and continue with other work.

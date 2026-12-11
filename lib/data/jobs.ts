@@ -2,7 +2,7 @@ import "server-only";
 import type { DocumentData, DocumentReference, DocumentSnapshot, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { FieldValue } from "firebase-admin/firestore";
 import { isStage, type Stage } from "@/lib/domain";
-import { normalizeText, siteKey, urlKey } from "@/lib/mcp/util";
+import { millis, normalizeText, siteKey, urlKey } from "@/lib/mcp/util";
 import { batch, isDocId, userCol } from "./db";
 import { DataError, fail, iso, ms, str, strList } from "./util";
 
@@ -190,6 +190,19 @@ export async function findJobs(uid: string, q: { url?: string; company?: string;
     docs = (await userCol(uid, "jobs").where("companyKey", "==", normalizeText(q.company)).limit(20).get()).docs;
   }
   return docs.map((d) => jobFindSummary(d.id, d.data()));
+}
+
+/** Jobs in one stage, oldest first (single-field query, sorted in memory). */
+export async function jobsInStage(uid: string, stage: Stage, limit: number) {
+  try {
+    const snap = await userCol(uid, "jobs").where("stage", "==", stage).limit(500).get();
+    return snap.docs
+      .sort((a, b) => millis(a.get("createdAt")) - millis(b.get("createdAt")))
+      .slice(0, limit)
+      .map((d) => ({ ...jobFindSummary(d.id, d.data()), created_at: d.get("createdAt") ?? null }));
+  } catch (error) {
+    fail("jobsInStage", error);
+  }
 }
 
 export type JobInput = {

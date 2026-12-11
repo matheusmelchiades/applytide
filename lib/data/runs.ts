@@ -185,6 +185,15 @@ export async function logRun(
 export async function finishRun(uid: string, runId: string, result: string, summary: string) {
   const snap = await requireRun(uid, runId);
   if (snap.get("finishedAt")) throw new DataError(`Run ${runId} is already finished.`);
+  const kind = snap.get("kind");
+  if (result === "ok" && (kind === "apply" || kind === "search")) {
+    const logged = await userCol(uid, "run_logs").where("runId", "==", runId).limit(1).get();
+    if (logged.empty) {
+      throw new DataError(
+        "This run has no steps. Call run_log for what you did (or why you couldn't) before run_finish ok; if nothing could be done, finish as blocked or error.",
+      );
+    }
+  }
   await snap.ref.update({ result, summary, finishedAt: FieldValue.serverTimestamp() });
 }
 

@@ -17,7 +17,7 @@ export const AGENT_ACCESS = ["rw", "ro"] as const;
 export type AgentAccess = (typeof AGENT_ACCESS)[number];
 
 /** The only tools a read-only token may call. */
-export const READ_ONLY_TOOLS = ["profile_get", "answer_find", "site_get", "job_find", "run_get"] as const;
+export const READ_ONLY_TOOLS = ["profile_get", "answer_find", "site_get", "job_find", "job_list", "run_get"] as const;
 
 export function isStage(value: unknown): value is Stage {
   return typeof value === "string" && (STAGES as readonly string[]).includes(value);

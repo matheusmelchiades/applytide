@@ -11,7 +11,7 @@ export type ToolInfo = { name: string; description: string; readOnly: boolean; p
 export const TOOL_GROUPS = {
   profile: ["profile_get", "answer_find", "answer_save"],
   sites: ["site_get", "site_learn"],
-  jobs: ["job_find", "job_upsert", "job_set_stage"],
+  jobs: ["job_find", "job_list", "job_upsert", "job_set_stage"],
   blockers: ["blocker_add", "blocker_done"],
   runs: ["run_start", "run_log", "run_finish", "run_get"],
 } as const;
