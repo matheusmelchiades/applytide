@@ -30,6 +30,8 @@ export type LinkField = (typeof LINK_FIELDS)[number];
 export type Rate = { label: string; value: string; note: string };
 export type Cv = { name: string; url: string; note: string };
 export type YearsRow = { tech: string; years: number };
+/** How agents search and decide fit. Read by agents through profile_get (key "search"). */
+export type SearchSettings = { skipWhen: string[]; sources: string[]; dailyTarget: number | null; perSiteLimit: number | null };
 
 export type Profile = {
   exists: boolean;
@@ -41,6 +43,7 @@ export type Profile = {
   years: YearsRow[];
   languages: string[];
   neverClaim: string[];
+  search: SearchSettings;
   /** Keys the app doesn't edit, as short read-only text. */
   other: [string, string][];
 };
@@ -53,12 +56,14 @@ const KNOWN = new Set<string>([
   "years",
   "languages",
   "neverClaim",
+  "search",
   "updatedAt",
   "updatedBy",
 ]);
 
 const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const count = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 function short(v: unknown): string {
@@ -90,6 +95,12 @@ export async function getProfile(uid: string): Promise<Profile> {
         .sort((a, b) => b.years - a.years || a.tech.localeCompare(b.tech)),
       languages: texts(d.languages),
       neverClaim: texts(d.neverClaim),
+      search: {
+        skipWhen: texts(obj(d.search).skipWhen),
+        sources: texts(obj(d.search).sources),
+        dailyTarget: count(obj(d.search).dailyTarget),
+        perSiteLimit: count(obj(d.search).perSiteLimit),
+      },
       other: Object.entries(d)
         .filter(([k]) => !KNOWN.has(k))
         .sort(([a], [b]) => a.localeCompare(b))
@@ -105,7 +116,8 @@ export type ProfileUpdate =
   | { section: "rates"; rates: Rate[] }
   | { section: "cvs"; cvs: Cv[] }
   | { section: "years"; years: YearsRow[] }
-  | { section: "guardrails"; languages: string[]; neverClaim: string[] };
+  | { section: "guardrails"; languages: string[]; neverClaim: string[] }
+  | { section: "search"; search: SearchSettings };
 
 /** Save one section. Merges, so keys the app doesn't edit are kept. */
 export async function saveProfileSection(uid: string, update: ProfileUpdate, actor: string) {
@@ -118,7 +130,9 @@ export async function saveProfileSection(uid: string, update: ProfileUpdate, act
           ? { cvs: update.cvs }
           : update.section === "years"
             ? { years: Object.fromEntries(update.years.map((y) => [y.tech, y.years])) }
-            : { languages: update.languages, neverClaim: update.neverClaim };
+            : update.section === "search"
+              ? { search: update.search }
+              : { languages: update.languages, neverClaim: update.neverClaim };
   const ref = userCol(uid, "profile").doc("main");
   // Maps are replaced whole (set with merge would merge "links" and "years" key by key).
   await ref.firestore.runTransaction(async (tx) => {

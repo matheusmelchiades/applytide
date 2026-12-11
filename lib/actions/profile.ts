@@ -81,9 +81,26 @@ function parseSection(section: string, form: FormData): ProfileUpdate | null {
       if (!languages || !neverClaim) return null;
       return { section, languages, neverClaim };
     }
+    case "search": {
+      const skipWhen = lines(form.get("skipWhen"), 30, 200);
+      const sources = lines(form.get("sources"), 20, 200);
+      const dailyTarget = optCount(form.get("dailyTarget"), 100);
+      const perSiteLimit = optCount(form.get("perSiteLimit"), 50);
+      if (!skipWhen || !sources || dailyTarget === undefined || perSiteLimit === undefined) return null;
+      return { section, search: { skipWhen, sources, dailyTarget, perSiteLimit } };
+    }
     default:
       return null;
   }
+}
+
+/** An optional whole number from 1 to max: null when empty, undefined when invalid. */
+function optCount(value: FormDataEntryValue | null, max: number): number | null | undefined {
+  const s = typeof value === "string" ? value.trim() : "";
+  if (!s) return null;
+  if (!/^\d+$/.test(s)) return undefined;
+  const n = Number(s);
+  return n >= 1 && n <= max ? n : undefined;
 }
 
 export async function saveProfileSectionAction(_prev: ActionResult, form: FormData): Promise<ActionResult> {
