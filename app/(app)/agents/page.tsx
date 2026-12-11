@@ -105,7 +105,14 @@ function ContextTab({ profile, questions, lang, t }: { profile: Profile; questio
   const who = name ? injected(name) : injected("the user");
   const replyIn = injected(LANG_NAMES[lang]);
   const start = fillSegs(PROMPTS.start, { name: who, lang: replyIn });
-  const daily = fillSegs(PROMPTS.daily, { name: who, lang: replyIn, target: placeholder(PH.target), limit: placeholder(PH.limit) });
+  const { dailyTarget, perSiteLimit, skipWhen, sources } = profile.search;
+  const daily = fillSegs(PROMPTS.daily, {
+    name: who,
+    lang: replyIn,
+    target: dailyTarget ? injected(String(dailyTarget)) : placeholder(PH.target),
+    limit: perSiteLimit ? injected(String(perSiteLimit)) : placeholder(PH.limit),
+  });
+  const searchMissing = !skipWhen.length || !sources.length;
   const cardT = { ...copyT, seePrompt: g.seePrompt };
 
   return (
@@ -118,6 +125,13 @@ function ContextTab({ profile, questions, lang, t }: { profile: Profile; questio
           <span className="tok-ph mono">{PH.link}</span> {g.legendPh}
         </span>
       </p>
+
+      {searchMissing && (
+        <p className="notice" style={{ margin: 0 }}>
+          {g.searchMissing}{" "}
+          <Link href="/profile#search">{g.searchMissingLink}</Link>
+        </p>
+      )}
 
       <section className="dark-panel" aria-labelledby="start-h">
         <div className="prompt-head">
@@ -171,6 +185,11 @@ function ContextTab({ profile, questions, lang, t }: { profile: Profile; questio
               ))}
             </ol>
           </div>
+          {(!dailyTarget || !perSiteLimit) && (
+            <Link href="/profile#search" className="mono prompt-note">
+              {c.daily.setInProfile}
+            </Link>
+          )}
           <details className="prompt-fold">
             <summary>
               {g.seePrompt}
