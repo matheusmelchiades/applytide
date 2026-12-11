@@ -31,7 +31,14 @@ export type Rate = { label: string; value: string; note: string };
 export type Cv = { name: string; url: string; note: string };
 export type YearsRow = { tech: string; years: number };
 /** How agents search and decide fit. Read by agents through profile_get (key "search"). */
-export type SearchSettings = { skipWhen: string[]; sources: string[]; dailyTarget: number | null; perSiteLimit: number | null };
+export type SearchSettings = {
+  skipWhen: string[];
+  sources: string[];
+  dailyTarget: number | null;
+  perSiteLimit: number | null;
+  /** Agents may also look beyond the sources (known sites, the web). On unless set to false. */
+  discover: boolean;
+};
 
 export type Profile = {
   exists: boolean;
@@ -100,6 +107,7 @@ export async function getProfile(uid: string): Promise<Profile> {
         sources: texts(obj(d.search).sources),
         dailyTarget: count(obj(d.search).dailyTarget),
         perSiteLimit: count(obj(d.search).perSiteLimit),
+        discover: obj(d.search).discover !== false,
       },
       other: Object.entries(d)
         .filter(([k]) => !KNOWN.has(k))

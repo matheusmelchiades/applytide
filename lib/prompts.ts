@@ -90,24 +90,34 @@ What I'm pasting:
 
 run_get and read the steps, the screenshot and the site's playbook. Tell me in 3 lines what broke and why. Then fix what you can: a site problem becomes site_learn (the workaround or the block); a prompt problem, tell me what to change; if the work can be redone, redo it in a new run (run_start).`,
 
-  replies: `ApplyTide replies check for {name}. Don't ask questions and don't apply to anything.
+  checkAndHunt: `ApplyTide check and hunt for {name}. Don't ask questions and don't apply to anything: this routine only reads email and fills the queue.
 
-1. run_start kind=sync. run_log each email you act on.
-2. Read email since the last sync run. For each email from a company or an ATS, job_find first:
+Part 1, replies (always first; if time runs short, cut part 2).
+1. run_start kind=sync. Read email since the last sync run. For each email from a company or an ATS, job_find first, then run_log what you did:
    - rejection: job_set_stage closed, with the reason as the note;
    - invite, test, interview, recorded video: job_set_stage screening or interview, and blocker_add with what to do, the link and the exact deadline;
    - an application missing from ApplyTide: job_upsert, then job_set_stage applied.
-3. run_finish ok with one line per job you changed, or "nothing new". If you couldn't read email, run_finish error and say why.
+2. run_finish ok with one line per job you changed, or "nothing new". If you couldn't read email, run_finish error and say why.
 
-Notify {name} only if a company replied or something has a deadline. Summary in {lang}.`,
+Part 2, hunt.
+3. run_start kind=hunt. profile_get for the target roles, the stack, search.skipWhen and search.sources. job_list stage=queued to see how full the queue is.
+4. Look for jobs posted in the last 7 days, in this order, until the queue holds about twice {target} jobs:
+   a. the profile's search.sources, in order, up to {limit} new jobs per site;
+   b. if search.discover isn't false: the sites from site_list, then a web search built from the profile (target roles and stack, with "remote" and the regions the profile accepts), including ATS boards (Ashby, Greenhouse, Lever, Workable) and Hacker News "Who is hiring".
+   run_log each search with the site or the exact terms used.
+5. For each job: job_find first (the tracker is the only record of past work). Keep only fully remote jobs the profile can take, that break no search.skipWhen rule. Follow aggregators to the original posting. Skip sites that charge or that need an account you don't have; if the job is good, queue it and blocker_add that {name} needs to create the account. job_upsert with title, company, original link, channel, region, salary exactly as written, rating 1–5 and weak points. Every job you queue stays queued for the Apply routine.
+6. For a site that worked and isn't in site_list, site_learn kind=tip with what it has and how to search it.
+7. run_finish ok with how many jobs you queued and where from; blocked or error if you couldn't search.
+
+Notify {name} only if a company replied or something has a deadline. Summary in {lang}: replies first, then jobs queued (company – role – where found).`,
 
   applyDaily: `ApplyTide applications for {name}. Don't ask questions: decide by the profile's rules and record what needs {name}.
 
-0. Check that you can open a web page in a browser. If you can't, nothing can be submitted: run_start kind=search, find new jobs in the profile's search.sources and job_upsert them (they stay queued), blocker_add "The apply run needs a browser: open the Claude app on your computer", run_finish blocked. Stop here.
-1. run_start kind=apply. Work the queue first: job_list stage=queued, oldest first.
-2. If the queue doesn't reach {target} applications, search the profile's search.sources in order for new jobs, up to {limit} per site. The tracker is the only record of past work: job_find before each job, never old documents or memory.
-3. For each job: site_get, open the posting, check it against search.skipWhen, fill the form only with profile_get facts and confirmed answers (answer_find), submit, confirm the success page, job_set_stage applied. run_log every step: open, fill, submit, or skip with the rule it breaks. A step only {name} can do becomes blocker_add with the link; then move on to the next job.
-4. Stop at {target} applications sent, or when the queue and the sources run out.
+0. Check that you can open a web page in a browser. If you can't, nothing can be submitted: run_start kind=apply, run_log the check, blocker_add "The apply run needs a browser: open the Claude app on your computer", run_finish blocked. Stop here.
+1. run_start kind=apply. job_list stage=queued and apply in order of rating, highest first, oldest first among equals.
+2. For each job: job_find to be sure it wasn't applied to already, site_get, open the posting, check it against search.skipWhen (a job that breaks a rule: job_set_stage closed with the rule as the note). Fill the form only with profile_get facts and confirmed answers (answer_find), submit, confirm the success page, job_set_stage applied. run_log every step: open, fill, submit or skip. A step only {name} can do becomes blocker_add with the link; then move on to the next job.
+3. If the queue runs out before {target} applications, hunt a little: the profile's search.sources and, if search.discover isn't false, the sites from site_list and the web, jobs posted in the last 7 days, up to {limit} per site. job_find before each one, job_upsert it, then apply as in step 2.
+4. Stop at {target} applications sent, or when there is nothing left that fits.
 5. run_finish: ok if at least one application was sent, blocked if everything is waiting on {name}, error if something broke.
 
 Summary in {lang}: sent (company – role – channel, with its weak point), skipped (why), waiting on {name} (with links and deadlines).`,

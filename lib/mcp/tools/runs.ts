@@ -15,7 +15,7 @@ export function registerRunTools(server: McpServer, agent: Agent) {
     "run_start",
     {
       description:
-        "First call of every routine (apply, search, sync, signup). Returns run_id; pass it to every write and to run_finish.",
+        "First call of every routine (apply, hunt, search, sync, signup). hunt = find new jobs and queue them. Returns run_id; pass it to every write and to run_finish.",
       inputSchema: {
         kind: z.enum(RUN_KINDS),
         site: z.string().max(500).optional().describe("Domain or URL of the site, e.g. jobs.ashbyhq.com"),
@@ -25,8 +25,8 @@ export function registerRunTools(server: McpServer, agent: Agent) {
     },
     safe("run_start", async ({ kind, site, job_id, skill_version }) => {
       requireWrite(agent);
-      if ((kind === "apply" || kind === "search") && !(await getProfileRaw(uid))) {
-        throw new ToolError("Profile is empty. Ask the user to fill it in before applying or searching; do not guess.");
+      if ((kind === "apply" || kind === "search" || kind === "hunt") && !(await getProfileRaw(uid))) {
+        throw new ToolError("Profile is empty. Ask the user to fill it in before applying or searching for jobs; do not guess.");
       }
       if (job_id && !(await jobExists(uid, job_id))) throw new ToolError(`Job ${job_id} not found.`);
       const runId = await startRun(uid, { kind, site, jobId: job_id, skillVersion: skill_version }, agent);

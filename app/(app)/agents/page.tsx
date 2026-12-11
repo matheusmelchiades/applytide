@@ -106,13 +106,14 @@ function ContextTab({ profile, questions, lang, t }: { profile: Profile; questio
   const replyIn = injected(LANG_NAMES[lang]);
   const start = fillSegs(PROMPTS.start, { name: who, lang: replyIn });
   const { dailyTarget, perSiteLimit, skipWhen, sources } = profile.search;
-  const replies = fillSegs(PROMPTS.replies, { name: who, lang: replyIn });
-  const applyDaily = fillSegs(PROMPTS.applyDaily, {
+  const targets = {
     name: who,
     lang: replyIn,
     target: dailyTarget ? injected(String(dailyTarget)) : placeholder(PH.target),
     limit: perSiteLimit ? injected(String(perSiteLimit)) : placeholder(PH.limit),
-  });
+  };
+  const checkAndHunt = fillSegs(PROMPTS.checkAndHunt, targets);
+  const applyDaily = fillSegs(PROMPTS.applyDaily, targets);
   const targetsMissing = !dailyTarget || !perSiteLimit;
   const searchMissing = !skipWhen.length || !sources.length;
   const cardT = { ...copyT, seePrompt: g.seePrompt };
@@ -166,7 +167,13 @@ function ContextTab({ profile, questions, lang, t }: { profile: Profile; questio
       <section className="col" style={{ gap: 12 }} aria-labelledby="daily-h">
         <SecHead id="daily-h" title={g.dailyTitle} />
         <div className="prompt-grid">
-          <ScheduleCard labels={c.replies} segs={replies} copyT={copyT} seePrompt={g.seePrompt} />
+          <ScheduleCard
+            labels={c.checkAndHunt}
+            segs={checkAndHunt}
+            copyT={copyT}
+            seePrompt={g.seePrompt}
+            missing={targetsMissing ? c.applyDaily.setInProfile : null}
+          />
           <ScheduleCard
             labels={c.applyDaily}
             segs={applyDaily}

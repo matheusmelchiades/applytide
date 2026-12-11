@@ -87,7 +87,8 @@ function parseSection(section: string, form: FormData): ProfileUpdate | null {
       const dailyTarget = optCount(form.get("dailyTarget"), 100);
       const perSiteLimit = optCount(form.get("perSiteLimit"), 50);
       if (!skipWhen || !sources || dailyTarget === undefined || perSiteLimit === undefined) return null;
-      return { section, search: { skipWhen, sources, dailyTarget, perSiteLimit } };
+      const discover = form.get("discover") === "on";
+      return { section, search: { skipWhen, sources, dailyTarget, perSiteLimit, discover } };
     }
     default:
       return null;

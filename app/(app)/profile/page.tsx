@@ -237,6 +237,10 @@ async function ProfileView({ searchParams }: { searchParams: PageProps<"/profile
                       <span>{p.perSiteLimit}</span>
                       <span>{profile.search.perSiteLimit ?? p.notSet}</span>
                     </div>
+                    <div className="kv">
+                      <span>{p.discover}</span>
+                      <span>{profile.search.discover ? p.discoverOn : p.discoverOff}</span>
+                    </div>
                   </div>
                 </div>
               }
@@ -246,6 +250,15 @@ async function ProfileView({ searchParams }: { searchParams: PageProps<"/profile
                   <LinesField name="sources" label={p.sources} hint={p.sourcesHint} value={profile.search.sources.map((x) => [x])} />
                   <NumberField name="dailyTarget" label={p.dailyTarget} hint={p.dailyTargetHint} max={100} value={profile.search.dailyTarget} />
                   <NumberField name="perSiteLimit" label={p.perSiteLimit} hint={p.perSiteLimitHint} max={50} value={profile.search.perSiteLimit} />
+                  <div className="field">
+                    <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <input type="checkbox" name="discover" defaultChecked={profile.search.discover} aria-describedby="discover-hint" />
+                      {p.discover}
+                    </label>
+                    <span id="discover-hint" className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+                      {p.discoverHint}
+                    </span>
+                  </div>
                 </>
               }
             />

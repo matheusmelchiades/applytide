@@ -186,7 +186,7 @@ export async function finishRun(uid: string, runId: string, result: string, summ
   const snap = await requireRun(uid, runId);
   if (snap.get("finishedAt")) throw new DataError(`Run ${runId} is already finished.`);
   const kind = snap.get("kind");
-  if (result === "ok" && (kind === "apply" || kind === "search")) {
+  if (result === "ok" && (kind === "apply" || kind === "search" || kind === "hunt")) {
     const logged = await userCol(uid, "run_logs").where("runId", "==", runId).limit(1).get();
     if (logged.empty) {
       throw new DataError(

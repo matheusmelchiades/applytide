@@ -90,6 +90,27 @@ export async function listSites(uid: string): Promise<{ sites: Site[]; learnings
   }
 }
 
+/** Known sites for agents: what each one is and how much was learned there. */
+export async function siteDirectory(uid: string) {
+  const { sites, learnings } = await listSites(uid);
+  return sites
+    .map((s) => {
+      const ls = learnings.get(s.domain) ?? [];
+      return {
+        site: s.domain,
+        kind: s.kind,
+        status: s.status,
+        access: s.access,
+        known_blocks: s.knownBlocks,
+        learnings: ls.length,
+        confirmed: ls.filter((l) => l.confirmed).length,
+        tips: ls.filter((l) => l.kind === "tip" && !l.suspect).slice(0, 3).map((l) => l.text),
+        updated_at: s.updatedAt,
+      };
+    })
+    .sort((a, b) => b.confirmed - a.confirmed || b.learnings - a.learnings || a.site.localeCompare(b.site));
+}
+
 export async function getSite(uid: string, key: string): Promise<{ site: Site; learnings: Learning[] } | null> {
   if (!isDocId(key)) return null;
   try {
