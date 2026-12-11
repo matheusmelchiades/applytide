@@ -1,10 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { signOut } from "@/app/login/actions";
 import { requireUser } from "@/lib/auth/session";
 import { getDict } from "@/lib/i18n/server";
 import { Mark, Wordmark } from "../brand";
-import { LangSwitch } from "../lang-switch";
+import { AccountMenu, type AccountStrings } from "./account-menu";
 import { NavLinks } from "./nav-links";
 
 /** Sidebar (desktop) / top bar (mobile) around every signed-in page. */
@@ -19,6 +18,17 @@ export async function Shell({ children }: { children: ReactNode }) {
     { href: "/profile", label: t.nav.profile },
     { href: "/agents", label: t.nav.agents },
   ];
+  const name = user.name?.trim() || user.email;
+  const account: AccountStrings = {
+    label: t.account.label,
+    language: t.common.language,
+    googleAccount: t.account.googleAccount,
+    profile: t.nav.profile,
+    signOut: t.common.signOut,
+    signOutNote: t.account.signOutNote,
+    languageNames: t.account.languageNames,
+  };
+  const menu = { lang, name, picture: user.picture, t: account };
 
   return (
     <div className="shell" lang={lang}>
@@ -39,26 +49,18 @@ export async function Shell({ children }: { children: ReactNode }) {
               </span>
             </span>
           </Link>
-          <LangSwitch lang={lang} label={t.common.language} />
+          <span className="acct-sm">
+            <AccountMenu variant="sheet" {...menu} />
+          </span>
         </div>
         <nav className="nav" aria-label={t.nav.label}>
           <div className="lbl hide-sm" style={{ color: "var(--accent-bright)", marginBottom: 8 }}>
             {t.nav.label}
           </div>
           <NavLinks items={items} />
-          <form action={signOut} className="nav-signout">
-            <button type="submit">{t.common.signOut}</button>
-          </form>
         </nav>
         <div className="side-foot">
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--on-panel-muted)", overflowWrap: "anywhere" }}>
-            {t.common.signedInAs} {user.email}
-          </span>
-          <form action={signOut}>
-            <button type="submit" className="go on-dark" style={{ width: "100%" }}>
-              {t.common.signOut}
-            </button>
-          </form>
+          <AccountMenu variant="popover" {...menu} />
         </div>
       </aside>
       <main id="main" className="main" tabIndex={-1}>
