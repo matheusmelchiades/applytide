@@ -1,71 +1,139 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
+import { Chevron } from "@/components/ui/bits";
 import { CopyButton } from "@/components/ui/copy-button";
+import { fillSegs, injected, PH, placeholder, PROMPTS, segsToText, type Value } from "@/lib/prompts";
+import { PromptText } from "./prompt-text";
 
-export type PromptField = { key: string; label: string; ph: string; required: boolean; wrap?: string };
-export type PromptDef = { id: string; title: string; template: string; fields: PromptField[] };
+export type PromptCardKind = "apply" | "profile" | "debug";
 
-const fill = (template: string, vars: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? "");
+export type PromptCardLabels = {
+  title: string;
+  when: string;
+  field?: string;
+  fieldPh?: string;
+  check?: string;
+  note?: string;
+  error?: string;
+};
+
+type Common = { copy: string; copied: string; seePrompt: string };
 
 /**
- * A ready-made prompt. Fields fill the text as you type; required ones show
- * as [label] until filled, and Copy refuses until they are.
+ * A ready-made prompt with its own input. What the user types is injected
+ * into the text and highlighted; a required input left empty blocks Copy.
  */
-export function PromptCard({ p, t }: { p: PromptDef; t: { copy: string; copied: string; fillIn: string; and: string } }) {
-  const [vals, setVals] = useState<Record<string, string>>({});
+export function PromptCard({
+  kind,
+  name,
+  questions,
+  labels,
+  t,
+}: {
+  kind: PromptCardKind;
+  name: string;
+  questions: string[];
+  labels: PromptCardLabels;
+  t: Common;
+}) {
+  const [value, setValue] = useState("");
+  const [anyway, setAnyway] = useState(false);
   const [tried, setTried] = useState(false);
   const id = useId();
-  const vars: Record<string, string> = {};
-  for (const f of p.fields) {
-    const v = (vals[f.key] ?? "").trim();
-    vars[f.key] = v ? (f.wrap ? fill(f.wrap, { [f.key]: v }) : v) : f.required ? `[${f.label.toLowerCase()}]` : "";
-  }
-  const text = fill(p.template, vars);
-  const missing = p.fields.filter((f) => f.required && !(vals[f.key] ?? "").trim()).map((f) => f.label.toLowerCase());
+  const v = value.trim();
+  const who: Value = name ? injected(name) : { t: "the user", kind: "in" };
+
+  const segs =
+    kind === "apply"
+      ? fillSegs(PROMPTS.apply, { link: v ? injected(v) : placeholder(PH.link), anyway: anyway ? injected(PROMPTS.applyAnyway) : null })
+      : kind === "debug"
+        ? fillSegs(PROMPTS.debug, { run: v ? injected(v) : placeholder(PH.run) })
+        : [
+            ...fillSegs(PROMPTS.profile.split("{questions}")[0], { name: who }),
+            ...(questions.length ? [{ t: PROMPTS.profileQuestions, kind: "text" as const }, { t: questions.join(" · "), kind: "in" as const }] : []),
+            ...fillSegs(PROMPTS.profile.split("{questions}")[1], { paste: v ? injected(v) : placeholder(PH.paste) }),
+          ];
+  const required = kind !== "profile";
+  const missing = required && !v;
+  const bad = tried && missing;
 
   return (
     <div className="prompt-card">
-      <div className="prompt-head">
-        <h3 className="display" style={{ margin: 0, fontSize: 15 }}>
-          {p.title}
-        </h3>
+      <div className="prompt-head" style={{ alignItems: "flex-start" }}>
+        <span style={{ minWidth: 0 }}>
+          <h3 className="display" style={{ margin: 0, fontSize: 15 }}>
+            {labels.title}
+          </h3>
+          <span className="muted" style={{ display: "block", fontSize: 12.5, lineHeight: 1.5, marginTop: 4 }}>
+            {labels.when}
+          </span>
+        </span>
         <CopyButton
-          text={text}
+          text={segsToText(segs)}
           t={t}
           onBeforeCopy={() => {
             setTried(true);
-            return missing.length === 0;
+            return !missing;
           }}
         />
       </div>
-      {p.fields.length > 0 && (
-        <div className="col" style={{ gap: 8 }}>
-          {p.fields.map((f) => {
-            const bad = tried && f.required && !(vals[f.key] ?? "").trim();
-            return (
-              <div key={f.key} className="field">
-                <label htmlFor={`${id}-${f.key}`}>{f.label}</label>
-                <input
-                  id={`${id}-${f.key}`}
-                  className="input"
-                  value={vals[f.key] ?? ""}
-                  placeholder={f.ph}
-                  maxLength={500}
-                  aria-invalid={bad || undefined}
-                  onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}
-                />
-              </div>
-            );
-          })}
+
+      {labels.field && (
+        <div className="field">
+          <label htmlFor={`${id}-v`}>{labels.field}</label>
+          {kind === "profile" ? (
+            <textarea
+              id={`${id}-v`}
+              className="textarea"
+              rows={3}
+              value={value}
+              placeholder={labels.fieldPh}
+              maxLength={20000}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          ) : (
+            <input
+              id={`${id}-v`}
+              className="input"
+              value={value}
+              placeholder={labels.fieldPh}
+              maxLength={500}
+              aria-invalid={bad || undefined}
+              aria-describedby={bad ? `${id}-err` : undefined}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          )}
         </div>
       )}
-      <div className="prompt-text">{text}</div>
-      {tried && missing.length > 0 && (
-        <p role="alert" className="form-err">
-          {t.fillIn.replace("{fields}", missing.join(t.and))}
+
+      {labels.check && (
+        <label className="check" style={{ fontSize: 13, color: "var(--ink)" }}>
+          <input type="checkbox" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} />
+          {labels.check}
+        </label>
+      )}
+
+      {labels.note && questions.length > 0 && (
+        <Link href="/" className="mono prompt-note">
+          {labels.note}
+        </Link>
+      )}
+
+      {bad && labels.error && (
+        <p id={`${id}-err`} role="alert" className="form-err">
+          {labels.error}
         </p>
       )}
+
+      <details className="prompt-fold">
+        <summary>
+          {t.seePrompt}
+          <Chevron />
+        </summary>
+        <PromptText segs={segs} />
+      </details>
     </div>
   );
 }

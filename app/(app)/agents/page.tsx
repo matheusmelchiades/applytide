@@ -8,6 +8,7 @@ import { PageSkeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { requireUser } from "@/lib/auth/session";
 import { listAgents, type AgentInfo } from "@/lib/data/agents";
+import { openBlockers } from "@/lib/data/blockers";
 import { getProfile, type Profile } from "@/lib/data/profile";
 import { listRuns, type RunSummary } from "@/lib/data/runs";
 import { fmtDateTime } from "@/lib/format";
@@ -17,13 +18,14 @@ import { fmt, type Lang } from "@/lib/i18n/types";
 import { toolCatalog, TOOL_GROUPS, type ToolInfo } from "@/lib/mcp/catalog";
 import { MCP_VERSION } from "@/lib/mcp/server";
 import { mcpUrl } from "@/lib/mcp-url";
+import { fillSegs, injected, LANG_NAMES, openQuestions, PH, placeholder, PROMPTS, segsToText } from "@/lib/prompts";
 import { AgentItem } from "./agent-item";
 import { AgentsPanel } from "./agents-panel";
-import { PromptCard, type PromptDef } from "./prompt-card";
+import { PromptCard } from "./prompt-card";
+import { PromptText } from "./prompt-text";
 
 export const metadata: Metadata = { title: "Agents" };
 
-const REPO_URL = "https://github.com/matheusmelchiades/applytide#readme";
 const DAY = 24 * 60 * 60 * 1000;
 
 export default function AgentsPage({ searchParams }: PageProps<"/agents">) {
@@ -39,7 +41,7 @@ async function AgentsView({ searchParams }: { searchParams: PageProps<"/agents">
   const { uid } = await requireUser();
   const { lang, t } = await getDict();
   await io();
-  const [agents, profile, runs, tools, url] = await Promise.all([
+  const [agents, profile, runs, tools, url, blockers] = await Promise.all([
     listAgents(uid),
     getProfile(uid),
     listRuns(uid),
@@ -48,6 +50,7 @@ async function AgentsView({ searchParams }: { searchParams: PageProps<"/agents">
       return null;
     }),
     mcpUrl(),
+    openBlockers(uid),
   ]);
   const g = t.agents;
   const initial = sp.tab === "mcp" ? "mcp" : "ctx";
@@ -60,7 +63,7 @@ async function AgentsView({ searchParams }: { searchParams: PageProps<"/agents">
         initial={initial}
         wide
         tabs={[
-          { id: "ctx", label: g.tabs.ctx, lead: g.introCtx, content: <ContextTab profile={profile} url={url} t={t} /> },
+          { id: "ctx", label: g.tabs.ctx, lead: g.introCtx, content: <ContextTab profile={profile} questions={openQuestions(blockers)} lang={lang} t={t} /> },
           { id: "mcp", label: g.tabs.mcp, lead: g.introMcp, content: <McpTab agents={agents} runs={runs} tools={tools} url={url} lang={lang} t={t} /> },
         ]}
       />
@@ -69,69 +72,6 @@ async function AgentsView({ searchParams }: { searchParams: PageProps<"/agents">
 }
 
 /* ---------- Instructions ---------- */
-
-function startText(profile: Profile, t: Dict): string {
-  const s = t.agents.start;
-  const name = profile.contact.name.trim();
-  const who = name || s.you;
-  const lines = [name ? fmt(s.intro, { name }) : s.introNoName, "", s.before, s.step1, s.step2, s.step3, s.step4, "", s.rules];
-  if (profile.neverClaim.length) lines.push(fmt(s.neverClaim, { name: who, list: profile.neverClaim.join(", ") }));
-  lines.push(s.noInvent);
-  if (profile.contact.location.trim()) lines.push(fmt(s.location, { location: profile.contact.location.trim() }));
-  lines.push(fmt(s.handoffs, { name: who }));
-  return lines.join("\n");
-}
-
-function contextText(profile: Profile, t: Dict): string {
-  const f = t.agents.ctxFields;
-  const c = profile.contact;
-  const head = [c.name, c.headline].map((x) => x.trim()).filter(Boolean).join(" — ");
-  const years = [...profile.years].sort((a, b) => b.years - a.years).slice(0, 8).map((y) => `${y.tech} ${y.years}`);
-  const rows: [string, string][] = [
-    [f.location, [c.location, c.timezone && `(${c.timezone})`].filter(Boolean).join(" ")],
-    [f.languages, profile.languages.join(", ")],
-    [f.years, years.join(", ")],
-    [f.workAuthorization, c.workAuthorization],
-    [f.noticePeriod, c.noticePeriod],
-  ];
-  return [head, ...rows.filter(([, v]) => v.trim()).map(([k, v]) => `${k}: ${v.trim()}`)].filter(Boolean).join("\n");
-}
-
-function prompts(t: Dict): PromptDef[] {
-  const p = t.agents.prompts;
-  return [
-    { id: "apply", title: p.apply.title, template: p.apply.text, fields: [] },
-    {
-      id: "debug",
-      title: p.debug.title,
-      template: p.debug.text,
-      fields: [
-        { key: "run", label: p.debug.run, ph: p.debug.runPh, required: true },
-        { key: "obs", label: p.debug.obsLabel, ph: p.debug.obsPh, required: false, wrap: p.debug.obs },
-      ],
-    },
-    {
-      id: "teach",
-      title: p.teach.title,
-      template: p.teach.text,
-      fields: [
-        { key: "site", label: p.teach.site, ph: p.teach.sitePh, required: true },
-        { key: "txt", label: p.teach.txt, ph: p.teach.txtPh, required: true },
-      ],
-    },
-    { id: "gmail", title: p.gmail.title, template: p.gmail.text, fields: [] },
-    {
-      id: "interview",
-      title: p.interview.title,
-      template: p.interview.text,
-      fields: [
-        { key: "emp", label: p.interview.emp, ph: p.interview.empPh, required: true },
-        { key: "when", label: p.interview.when, ph: p.interview.whenPh, required: true },
-        { key: "fmt", label: p.interview.fmtLabel, ph: p.interview.fmtPh, required: false, wrap: p.interview.fmt },
-      ],
-    },
-  ];
-}
 
 function Fold({ title, open = false, children }: { title: string; open?: boolean; children: ReactNode }) {
   return (
@@ -146,13 +86,39 @@ function Fold({ title, open = false, children }: { title: string; open?: boolean
   );
 }
 
-function ContextTab({ profile, url, t }: { profile: Profile; url: string; t: Dict }) {
-  const g = t.agents;
-  const copyT = { copy: g.copy, copied: g.copied };
-  const start = startText(profile, t);
-  const ctx = contextText(profile, t);
+function SecHead({ id, title }: { id: string; title: string }) {
   return (
-    <div className="col" style={{ gap: 20, paddingTop: 4 }}>
+    <div className="sec-head">
+      <h2 id={id} className="lbl" style={{ margin: 0 }}>
+        {title}
+      </h2>
+      <span className="rule" aria-hidden="true" />
+    </div>
+  );
+}
+
+function ContextTab({ profile, questions, lang, t }: { profile: Profile; questions: string[]; lang: Lang; t: Dict }) {
+  const g = t.agents;
+  const c = g.cards;
+  const copyT = { copy: g.copy, copied: g.copied };
+  const name = profile.contact.name.trim();
+  const who = name ? injected(name) : injected("the user");
+  const replyIn = injected(LANG_NAMES[lang]);
+  const start = fillSegs(PROMPTS.start, { name: who, lang: replyIn });
+  const daily = fillSegs(PROMPTS.daily, { name: who, lang: replyIn, target: placeholder(PH.target), limit: placeholder(PH.limit) });
+  const cardT = { ...copyT, seePrompt: g.seePrompt };
+
+  return (
+    <div className="col" style={{ gap: 24, paddingTop: 4 }}>
+      <p className="prompt-legend">
+        <span>
+          <span className="tok-in mono">{name || "the user"}</span> {g.legendIn}
+        </span>
+        <span>
+          <span className="tok-ph mono">{PH.link}</span> {g.legendPh}
+        </span>
+      </p>
+
       <section className="dark-panel" aria-labelledby="start-h">
         <div className="prompt-head">
           <span style={{ minWidth: 0 }}>
@@ -161,73 +127,63 @@ function ContextTab({ profile, url, t }: { profile: Profile; url: string; t: Dic
             </span>
             <span style={{ display: "block", fontSize: 12, color: "var(--on-panel-muted)", marginTop: 4 }}>{g.startLead}</span>
           </span>
-          <CopyButton text={start} t={copyT} dark />
+          <CopyButton text={segsToText(start)} t={copyT} dark />
         </div>
         <details className="dark-fold">
           <summary>
-            {g.showText}
+            {g.seePrompt}
             <Chevron />
           </summary>
-          <pre>{start}</pre>
+          <PromptText segs={start} dark />
         </details>
       </section>
 
-      <div className="two">
-        <section className="col" style={{ gap: 10, minWidth: 0 }}>
-          <Fold title={g.promptsTitle} open>
-            {prompts(t).map((p) => (
-              <PromptCard key={p.id} p={p} t={{ ...copyT, fillIn: g.fillIn, and: g.and }} />
-            ))}
-          </Fold>
-        </section>
-        <section className="col" style={{ gap: 0, minWidth: 0 }}>
-          <Fold title={g.ctxTitle}>
-            <div className="prompt-card">
-              <div className="prompt-head">
-                <span className="muted" style={{ fontSize: 12 }}>
-                  {g.ctxLead}
-                </span>
-                {ctx && <CopyButton text={ctx} t={copyT} />}
-              </div>
-              {ctx ? <pre className="soft-pre">{ctx}</pre> : <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>{g.ctxEmpty}</p>}
-            </div>
-          </Fold>
-          <Fold title={g.skillsTitle}>
-            <ul className="plain-list">
-              {Object.entries(g.skills).map(([n, d]) => (
-                <li key={n} className="list-row">
-                  <span className="mono" style={{ fontSize: 12, color: "var(--accent)" }}>
-                    {n}
-                  </span>
-                  <span style={{ fontSize: 12.5, lineHeight: 1.5 }}>{d}</span>
-                </li>
+      <section className="col" style={{ gap: 12 }} aria-labelledby="need-h">
+        <SecHead id="need-h" title={g.needTitle} />
+        <div className="prompt-grid">
+          <PromptCard kind="apply" name={name} questions={[]} labels={c.apply} t={cardT} />
+          <PromptCard kind="profile" name={name} questions={questions} labels={{ ...c.profile, note: fmt(c.profile.note, { n: questions.length }) }} t={cardT} />
+          <PromptCard kind="debug" name={name} questions={[]} labels={c.debug} t={cardT} />
+        </div>
+      </section>
+
+      <section className="col" style={{ gap: 12 }} aria-labelledby="daily-h">
+        <SecHead id="daily-h" title={g.dailyTitle} />
+        <div className="prompt-card" style={{ gap: 12 }}>
+          <div className="prompt-head" style={{ alignItems: "flex-start" }}>
+            <span style={{ minWidth: 0 }}>
+              <h3 className="display" style={{ margin: 0, fontSize: 15 }}>
+                {c.daily.title}
+              </h3>
+              <span className="muted" style={{ display: "block", fontSize: 12.5, lineHeight: 1.5, marginTop: 4 }}>
+                {c.daily.when}
+              </span>
+            </span>
+            <CopyButton text={segsToText(daily)} t={copyT} />
+          </div>
+          <div className="col" style={{ gap: 6 }}>
+            <span className="mono muted" style={{ fontSize: 11 }}>
+              {c.daily.howTitle}
+            </span>
+            <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.6 }}>
+              {c.daily.how.map((s) => (
+                <li key={s}>{s}</li>
               ))}
-            </ul>
-          </Fold>
-          <Fold title={g.docsTitle}>
-            <ul className="plain-list">
-              <li>
-                <a className="doc-row" href={REPO_URL} target="_blank" rel="noreferrer">
-                  <span style={{ minWidth: 0 }}>
-                    <span className="doc-name">{g.docs.readme}</span>
-                    <span className="doc-lead">{g.docs.readmeLead}</span>
-                  </span>
-                  <span className="mono doc-where">GitHub ↗</span>
-                </a>
-              </li>
-              <li className="doc-row">
-                <span style={{ minWidth: 0 }}>
-                  <span className="doc-name">{g.docs.mcp}</span>
-                  <span className="doc-lead mono" style={{ overflowWrap: "anywhere" }}>
-                    {url}
-                  </span>
-                </span>
-                <CopyButton text={url} t={copyT} />
-              </li>
-            </ul>
-          </Fold>
-        </section>
-      </div>
+            </ol>
+          </div>
+          <details className="prompt-fold">
+            <summary>
+              {g.seePrompt}
+              <Chevron />
+            </summary>
+            <PromptText segs={daily} />
+          </details>
+        </div>
+      </section>
+
+      <p className="muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.55 }}>
+        {g.foot}
+      </p>
     </div>
   );
 }
