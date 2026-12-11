@@ -18,7 +18,7 @@ import { fmt, type Lang } from "@/lib/i18n/types";
 import { toolCatalog, TOOL_GROUPS, type ToolInfo } from "@/lib/mcp/catalog";
 import { MCP_VERSION } from "@/lib/mcp/server";
 import { mcpUrl } from "@/lib/mcp-url";
-import { fillSegs, injected, LANG_NAMES, openQuestions, PH, placeholder, PROMPTS, segsToText } from "@/lib/prompts";
+import { fillSegs, injected, LANG_NAMES, openQuestions, PH, placeholder, PROMPTS, segsToText, type Seg } from "@/lib/prompts";
 import { AgentItem } from "./agent-item";
 import { AgentsPanel } from "./agents-panel";
 import { PromptCard } from "./prompt-card";
@@ -106,12 +106,14 @@ function ContextTab({ profile, questions, lang, t }: { profile: Profile; questio
   const replyIn = injected(LANG_NAMES[lang]);
   const start = fillSegs(PROMPTS.start, { name: who, lang: replyIn });
   const { dailyTarget, perSiteLimit, skipWhen, sources } = profile.search;
-  const daily = fillSegs(PROMPTS.daily, {
+  const replies = fillSegs(PROMPTS.replies, { name: who, lang: replyIn });
+  const applyDaily = fillSegs(PROMPTS.applyDaily, {
     name: who,
     lang: replyIn,
     target: dailyTarget ? injected(String(dailyTarget)) : placeholder(PH.target),
     limit: perSiteLimit ? injected(String(perSiteLimit)) : placeholder(PH.limit),
   });
+  const targetsMissing = !dailyTarget || !perSiteLimit;
   const searchMissing = !skipWhen.length || !sources.length;
   const cardT = { ...copyT, seePrompt: g.seePrompt };
 
@@ -163,46 +165,74 @@ function ContextTab({ profile, questions, lang, t }: { profile: Profile; questio
 
       <section className="col" style={{ gap: 12 }} aria-labelledby="daily-h">
         <SecHead id="daily-h" title={g.dailyTitle} />
-        <div className="prompt-card" style={{ gap: 12 }}>
-          <div className="prompt-head" style={{ alignItems: "flex-start" }}>
-            <span style={{ minWidth: 0 }}>
-              <h3 className="display" style={{ margin: 0, fontSize: 15 }}>
-                {c.daily.title}
-              </h3>
-              <span className="muted" style={{ display: "block", fontSize: 12.5, lineHeight: 1.5, marginTop: 4 }}>
-                {c.daily.when}
-              </span>
-            </span>
-            <CopyButton text={segsToText(daily)} t={copyT} />
-          </div>
-          <div className="col" style={{ gap: 6 }}>
-            <span className="mono muted" style={{ fontSize: 11 }}>
-              {c.daily.howTitle}
-            </span>
-            <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.6 }}>
-              {c.daily.how.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
-          </div>
-          {(!dailyTarget || !perSiteLimit) && (
-            <Link href="/profile#search" className="mono prompt-note">
-              {c.daily.setInProfile}
-            </Link>
-          )}
-          <details className="prompt-fold">
-            <summary>
-              {g.seePrompt}
-              <Chevron />
-            </summary>
-            <PromptText segs={daily} />
-          </details>
+        <div className="prompt-grid">
+          <ScheduleCard labels={c.replies} segs={replies} copyT={copyT} seePrompt={g.seePrompt} />
+          <ScheduleCard
+            labels={c.applyDaily}
+            segs={applyDaily}
+            copyT={copyT}
+            seePrompt={g.seePrompt}
+            missing={targetsMissing ? c.applyDaily.setInProfile : null}
+          />
         </div>
       </section>
 
       <p className="muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.55 }}>
         {g.foot}
       </p>
+    </div>
+  );
+}
+
+type ScheduleLabels = { title: string; when: string; where: string; how: readonly string[] };
+
+/** A prompt meant for a scheduled task. Copy is held back while a value it needs is missing. */
+function ScheduleCard({
+  labels,
+  segs,
+  copyT,
+  seePrompt,
+  missing = null,
+}: {
+  labels: ScheduleLabels;
+  segs: Seg[];
+  copyT: { copy: string; copied: string };
+  seePrompt: string;
+  missing?: string | null;
+}) {
+  return (
+    <div className="prompt-card" style={{ gap: 12 }}>
+      <div className="prompt-head" style={{ alignItems: "flex-start" }}>
+        <span style={{ minWidth: 0 }}>
+          <h3 className="display" style={{ margin: 0, fontSize: 15 }}>
+            {labels.title}
+          </h3>
+          <span className="muted" style={{ display: "block", fontSize: 12.5, lineHeight: 1.5, marginTop: 4 }}>
+            {labels.when}
+          </span>
+        </span>
+        {!missing && <CopyButton text={segsToText(segs)} t={copyT} />}
+      </div>
+      <span className="mono" style={{ fontSize: 11.5 }}>
+        {labels.where}
+      </span>
+      <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.6 }}>
+        {labels.how.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      {missing && (
+        <Link href="/profile#search" className="mono prompt-note">
+          {missing}
+        </Link>
+      )}
+      <details className="prompt-fold">
+        <summary>
+          {seePrompt}
+          <Chevron />
+        </summary>
+        <PromptText segs={segs} />
+      </details>
     </div>
   );
 }
@@ -228,7 +258,7 @@ function McpTab({ agents, runs, tools, url, lang, t }: { agents: AgentInfo[]; ru
   const g = t.agents;
   const copyT = { copy: g.copy, copied: g.copied };
   const sorted = [...agents].sort((a, b) => Number(a.disabled) - Number(b.disabled));
-  const n = tools?.length ?? 14;
+  const n = tools?.length ?? 15;
   const cmd = `claude mcp add --transport http applytide ${url} \\\n  --header "Authorization: Bearer at_…"`;
   const connect = [
     { title: g.connect.claudeAi, steps: g.connect.claudeAiSteps, code: url },

@@ -90,15 +90,27 @@ What I'm pasting:
 
 run_get and read the steps, the screenshot and the site's playbook. Tell me in 3 lines what broke and why. Then fix what you can: a site problem becomes site_learn (the workaround or the block); a prompt problem, tell me what to change; if the work can be redone, redo it in a new run (run_start).`,
 
-  daily: `ApplyTide daily routine for {name}. Don't ask questions: decide by the profile's rules and record what needs {name}.
+  replies: `ApplyTide replies check for {name}. Don't ask questions and don't apply to anything.
 
-1. Replies. run_start kind=sync. Read email since the last run. For each email from a company or an ATS, job_find first:
+1. run_start kind=sync. run_log each email you act on.
+2. Read email since the last sync run. For each email from a company or an ATS, job_find first:
    - rejection: job_set_stage closed, with the reason as the note;
    - invite, test, interview, recorded video: job_set_stage screening or interview, and blocker_add with what to do, the link and the exact deadline;
-   - an application missing from ApplyTide: job_upsert and job_set_stage applied.
-   run_finish.
-2. New applications. run_start kind=search. Search the profile's search.sources in order and apply following the session rules, up to {target} good applications and {limit} per site. Never apply twice (job_find). Skipped jobs go in run_log with the rule they break. run_finish.
-3. Summary in {lang}, in the session format. Notify {name} only if a company replied or something has a deadline.`,
+   - an application missing from ApplyTide: job_upsert, then job_set_stage applied.
+3. run_finish ok with one line per job you changed, or "nothing new". If you couldn't read email, run_finish error and say why.
+
+Notify {name} only if a company replied or something has a deadline. Summary in {lang}.`,
+
+  applyDaily: `ApplyTide applications for {name}. Don't ask questions: decide by the profile's rules and record what needs {name}.
+
+0. Check that you can open a web page in a browser. If you can't, nothing can be submitted: run_start kind=search, find new jobs in the profile's search.sources and job_upsert them (they stay queued), blocker_add "The apply run needs a browser: open the Claude app on your computer", run_finish blocked. Stop here.
+1. run_start kind=apply. Work the queue first: job_list stage=queued, oldest first.
+2. If the queue doesn't reach {target} applications, search the profile's search.sources in order for new jobs, up to {limit} per site. The tracker is the only record of past work: job_find before each job, never old documents or memory.
+3. For each job: site_get, open the posting, check it against search.skipWhen, fill the form only with profile_get facts and confirmed answers (answer_find), submit, confirm the success page, job_set_stage applied. run_log every step: open, fill, submit, or skip with the rule it breaks. A step only {name} can do becomes blocker_add with the link; then move on to the next job.
+4. Stop at {target} applications sent, or when the queue and the sources run out.
+5. run_finish: ok if at least one application was sent, blocked if everything is waiting on {name}, error if something broke.
+
+Summary in {lang}: sent (company – role – channel, with its weak point), skipped (why), waiting on {name} (with links and deadlines).`,
 } as const;
 
 /** Placeholder labels inside the prompts (English, like the prompts). */
