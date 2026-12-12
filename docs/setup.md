@@ -10,6 +10,8 @@ How to run, test and deploy ApplyTide, and how data and auth are laid out. For w
 - `users/{uid}/…`: `profile/main`, `answers`, `sites`, `site_learnings`, `jobs`, `events`, `blockers`, `runs`, `run_logs`.
 - `agents/{sha256(token)}`: `{ uid, name, access: "rw" | "ro", disabled, createdAt, lastUsedAt }`. A missing `access` means `rw`; a token without `uid` is refused.
 
+CV files live in Firebase Storage at `users/{uid}/cvs/{id}.pdf`; their names and sizes are in `profile/main` as `cvFiles`. Only the server reads or writes them, and `storage.rules` denies every client. Agents get a file through `cv_get`: a signed link that expires in 15 minutes, or the bytes as base64.
+
 Paths are built only in `lib/data/db.ts`; pages, server actions and MCP tools all go through `lib/data/*`, which always takes the uid. `firestore.rules` denies every client read and write: the server uses the Admin SDK, and the browser uses Firebase for sign-in only.
 
 ### Agent tokens
@@ -51,7 +53,7 @@ Anyone with a Google account can sign in and gets their own empty workspace; a f
 ### Run it locally
 
 ```bash
-npx firebase-tools emulators:start --only firestore,auth --project demo-applytide
+npx firebase-tools emulators:start --only firestore,auth,storage --project demo-applytide
 ```
 
 Create `.env.local` (git-ignored) with fake emulator values:
@@ -60,6 +62,7 @@ Create `.env.local` (git-ignored) with fake emulator values:
 FIREBASE_PROJECT_ID=demo-applytide
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199
 NEXT_PUBLIC_FIREBASE_API_KEY=demo-key
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-applytide.firebaseapp.com
 NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-applytide
@@ -130,6 +133,9 @@ curl -X POST -H "Authorization: Bearer local-test-token" localhost:3000/api/smok
    | --- | --- |
    | `FIREBASE_SERVICE_ACCOUNT_BASE64` | the base64 string from the clipboard |
    | `SMOKE_TOKEN` | any long random string, e.g. `openssl rand -hex 32` |
+   | `FIREBASE_STORAGE_BUCKET` | your bucket, e.g. `<project>.firebasestorage.app` (Firebase console → Storage). Without it, CV upload is off |
+
+   CV upload needs Firebase Storage turned on for the project (Firebase console → Storage → Get started; new buckets need the Blaze plan). The service account already has access. Deploy the deny-all rules with `npx firebase-tools deploy --only storage --project <your project>`.
 
 4. Redeploy. Functions run in `iad1` (set in `vercel.json`), close to a Firestore database in `us-east1`.
 
@@ -144,7 +150,8 @@ curl -X POST -H "Authorization: Bearer <SMOKE_TOKEN>" https://<your-app>.vercel.
 
 - `.env*` files and service account JSON files are git-ignored. Only `.env.example` is committed.
 - Personal data (profile, jobs, answers) lives in Firestore, never in this repo.
-- Deploy the rules with `npx firebase-tools deploy --only firestore:rules --project <your project>`.
+- Deploy the rules with `npx firebase-tools deploy --only firestore:rules,storage --project <your project>`.
+- CV files are private: no public URL, `storage.rules` deny all clients, and agents only get links that expire in 15 minutes.
 - Errors return a generic message; details go to the server log only.
 - Each user's data lives under `users/{uid}`; the uid comes only from the verified session or the MCP token. `firestore.rules` denies all client access.
 - MCP tokens are hashed; `run_log` redacts secret-looking keys (password, token, otp, code…) before storing.

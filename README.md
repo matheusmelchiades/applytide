@@ -207,7 +207,7 @@ flowchart LR
   end
 
   subgraph App["ApplyTide (Next.js on Vercel)"]
-    MCP["/api/mcp<br/>stateless MCP server<br/>15 tools + workflow rules"]
+    MCP["/api/mcp<br/>stateless MCP server<br/>17 tools + workflow rules"]
     UI["Control app<br/>Needs you · Jobs · Runs · Sources · Profile · Agents"]
     DATA["lib/data/*<br/>every call takes the uid"]
   end

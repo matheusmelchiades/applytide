@@ -13,6 +13,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { FieldValue } from "firebase-admin/firestore";
 import { createAgent, newAgentToken, revokeAgent } from "../lib/data/agents";
+import { addCvFile, removeCvFile } from "../lib/data/cvs";
 import { agentsCol, userCol, userRef } from "../lib/data/db";
 import { READ_ONLY_TOOLS } from "../lib/domain";
 import { sha256 } from "../lib/mcp/util";
@@ -68,7 +69,7 @@ async function main() {
   check("instructions name no person", !/\bmatt\b/i.test(instructions) && instructions.includes("the user"));
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();
-  check("exposes 16 tools", names.length === 16, names);
+  check("exposes 17 tools", names.length === 17, names);
 
   // 3. Profile
   const empty = await call("profile_get");
@@ -225,6 +226,43 @@ async function main() {
   check("B doesn't see A's playbook", bSite.data.known === false);
   const bKnown = await other.call("site_list");
   check("B's site_list leaves out A's sites", !(bKnown.data.sites as { site: string }[]).some((x) => x.site === domain));
+
+  // CV files: private storage, handed to agents only through cv_get.
+  if (process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
+    const noCv = await call("cv_get");
+    check("cv_get without a file says not to generate one", noCv.isError && noCv.text.includes("Don't generate"));
+    const pdf = new TextEncoder().encode(`%PDF-1.4\n% test cv ${stamp}\n%%EOF\n`);
+    let refused = false;
+    try {
+      await addCvFile(uidA, { name: "Not a PDF", note: "", bytes: new TextEncoder().encode("hello") }, "user");
+    } catch {
+      refused = true;
+    }
+    check("only PDFs are accepted", refused);
+    const added = await addCvFile(uidA, { name: "CV English", note: "default", bytes: pdf }, "user");
+    const listedCvs = await call("cv_get");
+    const cv = (listedCvs.data.cvs as { cv_id: string; download_url: string }[])[0];
+    check("cv_get lists the file with a link", cv?.cv_id === added.id && typeof cv.download_url === "string");
+    // The emulator applies storage.rules (deny all) to plain media URLs; production links are signed and skip them.
+    const downloaded = new Uint8Array(await (await fetch(cv.download_url, { headers: { authorization: "Bearer owner" } })).arrayBuffer());
+    check("the link downloads the same bytes", Buffer.from(downloaded).equals(Buffer.from(pdf)));
+    const b64 = await call("cv_get", { cv_id: added.id, as: "base64" });
+    check("cv_get can return the bytes as base64", Buffer.from(b64.data.base64 as string, "base64").equals(Buffer.from(pdf)));
+    const prof = await call("profile_get");
+    const pf = (prof.data.cvFiles as Record<string, unknown>[])[0];
+    check("profile_get shows the CV without its storage path", pf?.cv_id === added.id && !("path" in pf));
+    const warnRun = await call("run_start", { kind: "apply" });
+    const w = (warnRun.data.warnings as string[] | undefined) ?? [];
+    check("with a file, run_start stops warning about the CV", !w.some((x) => x.startsWith("No CV")) && w.some((x) => x.startsWith("No phone")));
+    await userCol(uidA, "runs").doc(warnRun.data.run_id as string).delete();
+    const bCv = await other.call("cv_get");
+    check("B can't get A's CV", bCv.isError);
+    await removeCvFile(uidA, added.id, "user");
+    const gone = await call("cv_get");
+    check("a removed CV is gone", gone.isError);
+  } else {
+    console.log("  (skipped CV checks: FIREBASE_STORAGE_EMULATOR_HOST not set)");
+  }
   const bAnswer = await other.call("answer_find", { question: `Years of experience with Zephyrjs${stamp}` });
   check("B doesn't see A's answers", bAnswer.data.found === false);
 
