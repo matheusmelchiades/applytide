@@ -68,11 +68,21 @@ async function main() {
   check("instructions name no person", !/\bmatt\b/i.test(instructions) && instructions.includes("the user"));
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();
-  check("exposes 14 tools", names.length === 14, names);
+  check("exposes 16 tools", names.length === 16, names);
 
   // 3. Profile
   const empty = await call("profile_get");
   check("empty profile tells the agent to ask", empty.isError && empty.text.includes("Ask the user"));
+  const applyNoProfile = await call("run_start", { kind: "apply" });
+  check("apply runs need a profile", applyNoProfile.isError && applyNoProfile.text.includes("Profile is empty"));
+  const searchNoProfile = await call("run_start", { kind: "search" });
+  check("search runs need a profile", searchNoProfile.isError && searchNoProfile.text.includes("Profile is empty"));
+  const huntNoProfile = await call("run_start", { kind: "hunt" });
+  check("hunt runs need a profile", huntNoProfile.isError && huntNoProfile.text.includes("Profile is empty"));
+  const syncNoProfile = await call("run_start", { kind: "sync" });
+  check("sync runs work without a profile", !syncNoProfile.isError && typeof syncNoProfile.data.run_id === "string");
+  // Remove it so the run counts checked further down stay as they were.
+  await userCol(uidA, "runs").doc(String(syncNoProfile.data.run_id)).delete();
   await userCol(uidA, "profile").doc("main").set({ name: "Test User", location: "Testville" });
   await userCol(uidB, "profile").doc("main").set({ name: "Other Test User", location: "Elsewhere" });
   const profile = await call("profile_get");
@@ -83,6 +93,9 @@ async function main() {
   const run = await call("run_start", { kind: "apply", site: `https://${domain}/acme-test/123` });
   const runId = run.data.run_id as string;
   check("run_start returns a run_id", typeof runId === "string" && runId.length > 0);
+  const gaps = (run.data.warnings as string[] | undefined) ?? [];
+  check("an apply run warns what the profile is missing", ["No CV", "No phone", "No salary"].every((w) => gaps.some((g) => g.startsWith(w))), gaps);
+  check("sync runs don't get those warnings", syncNoProfile.data.warnings === undefined);
 
   const writeWithoutRun = await call("job_upsert", { run_id: "nope", title: "X", company: "Y" });
   check("writes need an existing run", writeWithoutRun.isError && writeWithoutRun.text.includes("run_start"));
@@ -148,6 +161,9 @@ async function main() {
   await call("site_learn", { run_id: runId, site: domain, kind: "tip", text: "Resume upload accepts PDF only" });
   const playbook = await call("site_get", { site: `https://www.${domain}/other` });
   check("site_learn feeds the playbook", (playbook.data.learnings as unknown[]).length === 1);
+  const known = await call("site_list");
+  const knownSite = (known.data.sites as { site: string; learnings: number }[]).find((x) => x.site === domain);
+  check("site_list includes a site the agent learned", knownSite?.learnings === 1);
 
   const blocker = await call("blocker_add", { run_id: runId, job_id: jobId, what: "Solve the CAPTCHA" });
   const blockerId = blocker.data.blocker_id as string;
@@ -161,6 +177,28 @@ async function main() {
   check("run_finish closes the run", finished.data.result === "blocked");
   const twice = await call("run_finish", { run_id: runId, result: "ok", summary: "again" });
   check("a run cannot be finished twice", twice.isError);
+
+  const listed = await call("job_list", { stage: "applied" });
+  const listedIds = (listed.data.jobs as { job_id: string }[]).map((j) => j.job_id);
+  check("job_list lists the jobs in a stage", listed.data.stage === "applied" && listedIds.includes(jobId));
+  const queued = await call("job_list", { stage: "queued" });
+  check("job_list leaves out other stages", !(queued.data.jobs as { job_id: string }[]).some((j) => j.job_id === jobId));
+
+  // A search or apply run can't finish ok without logging what it did.
+  const empty1 = (await call("run_start", { kind: "hunt" })).data.run_id as string;
+  const emptyOk = await call("run_finish", { run_id: empty1, result: "ok", summary: "nothing" });
+  check("an apply, hunt or search run with no steps can't finish ok", emptyOk.isError && emptyOk.text.includes("run_log"));
+  const emptyBlocked = await call("run_finish", { run_id: empty1, result: "blocked", summary: "no browser" });
+  check("it can still finish blocked", !emptyBlocked.isError && emptyBlocked.data.result === "blocked");
+  const logged = (await call("run_start", { kind: "search" })).data.run_id as string;
+  await call("run_log", { run_id: logged, level: "info", step: "search", message: "Searched one source" });
+  const loggedOk = await call("run_finish", { run_id: logged, result: "ok", summary: "searched" });
+  check("with a logged step it finishes ok", !loggedOk.isError && loggedOk.data.result === "ok");
+  // Remove both so the run counts checked further down stay as they were.
+  for (const id of [empty1, logged]) {
+    await userCol(uidA, "runs").doc(id).delete();
+    for (const d of (await userCol(uidA, "run_logs").where("runId", "==", id).get()).docs) await d.ref.delete();
+  }
 
   const bundle = await call("run_get", { run_id: runId });
   const logs = bundle.data.logs as { data: Record<string, unknown> }[];
@@ -185,6 +223,8 @@ async function main() {
   check("B can't read A's run", bRun.isError && bRun.text.includes("not found"));
   const bSite = await other.call("site_get", { site: domain });
   check("B doesn't see A's playbook", bSite.data.known === false);
+  const bKnown = await other.call("site_list");
+  check("B's site_list leaves out A's sites", !(bKnown.data.sites as { site: string }[]).some((x) => x.site === domain));
   const bAnswer = await other.call("answer_find", { question: `Years of experience with Zephyrjs${stamp}` });
   check("B doesn't see A's answers", bAnswer.data.found === false);
 

@@ -2,7 +2,7 @@ import "server-only";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { requireRun } from "@/lib/data/runs";
-import { buildPlaybook, learnSite } from "@/lib/data/sites";
+import { buildPlaybook, learnSite, siteDirectory } from "@/lib/data/sites";
 import { LEARNING_KINDS } from "@/lib/domain";
 import type { Agent } from "../auth";
 import { ok, requireWrite, safe } from "../tool";
@@ -20,6 +20,19 @@ export function registerSiteTools(server: McpServer, agent: Agent) {
       },
     },
     safe("site_get", async ({ site }) => ok(await buildPlaybook(uid, site))),
+  );
+
+  server.registerTool(
+    "site_list",
+    {
+      description:
+        "Every job site or ATS already known in ApplyTide, with its status, known blocks and a few tips, most proven first. Use it to pick where to look for jobs before searching the web.",
+      inputSchema: {},
+    },
+    safe("site_list", async () => {
+      const sites = await siteDirectory(uid);
+      return ok({ count: sites.length, sites });
+    }),
   );
 
   server.registerTool(

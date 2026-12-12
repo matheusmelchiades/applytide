@@ -9,7 +9,7 @@ import { registerRunTools } from "./tools/runs";
 import { registerSiteTools } from "./tools/sites";
 
 /** Shown on the Agents page; bump when tools change. */
-export const MCP_VERSION = "0.2.0";
+export const MCP_VERSION = "0.4.0";
 
 // Rules every agent gets on connect, whatever client it runs in. Personal
 // rules (what the user never claims, their location) live in each user's
@@ -17,16 +17,19 @@ export const MCP_VERSION = "0.2.0";
 export const INSTRUCTIONS = `ApplyTide tracks the user's job applications. Every action goes through these tools.
 
 Workflow for any routine:
-1. run_start, and keep the run_id.
-2. profile_get, site_get for the site, job_find before applying (never apply twice).
-3. Do the work, calling run_log at each step. Use answer_find for form questions.
-4. job_upsert and job_set_stage as the job moves; site_learn for anything new about the site.
-5. run_finish with ok, blocked or error.
+1. run_start, and keep the run_id. Routines that apply or search need a profile: fill it first.
+2. profile_get: the only source of facts about the user, with confirmed answers, the "never claim" list and search settings (search.skipWhen, search.sources, search.dailyTarget, search.perSiteLimit, search.discover).
+3. The tracker is the only record of past work: job_list stage=queued for jobs waiting to be applied to, job_find before queuing or applying (never twice), site_get for a site's playbook, site_list for the sites already known. Finding new jobs is a hunt run: sources first, then, unless search.discover is false, known sites and the web; queue what fits with job_upsert and site_learn any new site that worked. Skip jobs that break a search.skipWhen rule, naming the rule in run_log.
+4. Do the work, calling run_log at each step. Use answer_find for form questions.
+5. job_upsert and job_set_stage as the job moves; site_learn for anything new about the site.
+6. run_finish: ok only if the work got done (an apply, hunt or search run with no run_log steps can't finish ok), blocked if it waits on the user (with blocker_add), error if something broke. Without a browser nothing can be submitted: that run is blocked, not ok.
 
 Rules:
-- Never invent facts, numbers, metrics or experience. If the profile or a confirmed answer does not cover a question, stop and ask the user (blocker_add), do not guess.
+- Facts about the user come only from profile_get and confirmed answers, never from documents or memory. Never generate or edit a CV: use the CV file in the profile. Salary comes only from the profile's rates.
+- Never invent facts, numbers, metrics or experience. If the profile or a confirmed answer does not cover a fact about the user, don't guess: blocker_add with the exact question and continue with other work.
 - Follow the profile's "never claim" list and its location exactly.
-- Passwords, verification codes, CAPTCHAs, terms of use and personal questions are the user's: record a blocker and continue with other work.
+- Passwords, verification codes, CAPTCHAs, terms, consents, government IDs and personal questions are the user's: leave the form at its furthest point, blocker_add with the link, and continue.
+- Don't stop to ask what the profile's rules already answer.
 - Never put passwords or codes in run_log, answer_save or any other tool.`;
 
 const READ_ONLY_NOTE = `

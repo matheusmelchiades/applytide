@@ -1,7 +1,7 @@
 import "server-only";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { findJobs, setJobStage, upsertJob } from "@/lib/data/jobs";
+import { findJobs, jobsInStage, setJobStage, upsertJob } from "@/lib/data/jobs";
 import { requireRun } from "@/lib/data/runs";
 import { STAGES } from "@/lib/domain";
 import type { Agent } from "../auth";
@@ -25,6 +25,22 @@ export function registerJobTools(server: McpServer, agent: Agent) {
       if (!url && !company) throw new ToolError("Pass url, or company (optionally with title).");
       const jobs = await findJobs(uid, { url, company, title });
       return ok({ found: jobs.length > 0, jobs });
+    }),
+  );
+
+  server.registerTool(
+    "job_list",
+    {
+      description:
+        "List jobs in one stage, oldest first. Use stage queued to get the jobs waiting to be applied to.",
+      inputSchema: {
+        stage: z.enum(STAGES),
+        limit: z.number().int().min(1).max(100).optional().describe("Default 20"),
+      },
+    },
+    safe("job_list", async ({ stage, limit }) => {
+      const jobs = await jobsInStage(uid, stage, limit ?? 20);
+      return ok({ stage, count: jobs.length, jobs });
     }),
   );
 

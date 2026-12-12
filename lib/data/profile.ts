@@ -30,6 +30,15 @@ export type LinkField = (typeof LINK_FIELDS)[number];
 export type Rate = { label: string; value: string; note: string };
 export type Cv = { name: string; url: string; note: string };
 export type YearsRow = { tech: string; years: number };
+/** How agents search and decide fit. Read by agents through profile_get (key "search"). */
+export type SearchSettings = {
+  skipWhen: string[];
+  sources: string[];
+  dailyTarget: number | null;
+  perSiteLimit: number | null;
+  /** Agents may also look beyond the sources (known sites, the web). On unless set to false. */
+  discover: boolean;
+};
 
 export type Profile = {
   exists: boolean;
@@ -41,6 +50,7 @@ export type Profile = {
   years: YearsRow[];
   languages: string[];
   neverClaim: string[];
+  search: SearchSettings;
   /** Keys the app doesn't edit, as short read-only text. */
   other: [string, string][];
 };
@@ -53,17 +63,29 @@ const KNOWN = new Set<string>([
   "years",
   "languages",
   "neverClaim",
+  "search",
   "updatedAt",
   "updatedBy",
 ]);
 
 const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const count = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 function short(v: unknown): string {
   const s = typeof v === "string" ? v : JSON.stringify(v, (_k, x) => (iso(x) && typeof x !== "string" ? iso(x) : x));
   return (s ?? "").length > 160 ? `${s.slice(0, 157)}…` : (s ?? "");
+}
+
+/** What an apply run will need from the profile and can't find there. */
+export async function profileGaps(uid: string): Promise<string[]> {
+  const p = await getProfile(uid);
+  const gaps: string[] = [];
+  if (!p.cvs.some((c) => c.url)) gaps.push("No CV file in the profile: don't generate or edit one; ask the user to add it (blocker_add) and don't submit forms that need a CV.");
+  if (!p.contact.phone) gaps.push("No phone number in the profile: forms that require one become a blocker.");
+  if (!p.rates.length) gaps.push("No salary expectations (rates) in the profile: salary questions become a blocker, never a guess.");
+  return gaps;
 }
 
 export async function getProfile(uid: string): Promise<Profile> {
@@ -90,6 +112,13 @@ export async function getProfile(uid: string): Promise<Profile> {
         .sort((a, b) => b.years - a.years || a.tech.localeCompare(b.tech)),
       languages: texts(d.languages),
       neverClaim: texts(d.neverClaim),
+      search: {
+        skipWhen: texts(obj(d.search).skipWhen),
+        sources: texts(obj(d.search).sources),
+        dailyTarget: count(obj(d.search).dailyTarget),
+        perSiteLimit: count(obj(d.search).perSiteLimit),
+        discover: obj(d.search).discover !== false,
+      },
       other: Object.entries(d)
         .filter(([k]) => !KNOWN.has(k))
         .sort(([a], [b]) => a.localeCompare(b))
@@ -105,7 +134,8 @@ export type ProfileUpdate =
   | { section: "rates"; rates: Rate[] }
   | { section: "cvs"; cvs: Cv[] }
   | { section: "years"; years: YearsRow[] }
-  | { section: "guardrails"; languages: string[]; neverClaim: string[] };
+  | { section: "guardrails"; languages: string[]; neverClaim: string[] }
+  | { section: "search"; search: SearchSettings };
 
 /** Save one section. Merges, so keys the app doesn't edit are kept. */
 export async function saveProfileSection(uid: string, update: ProfileUpdate, actor: string) {
@@ -118,7 +148,9 @@ export async function saveProfileSection(uid: string, update: ProfileUpdate, act
           ? { cvs: update.cvs }
           : update.section === "years"
             ? { years: Object.fromEntries(update.years.map((y) => [y.tech, y.years])) }
-            : { languages: update.languages, neverClaim: update.neverClaim };
+            : update.section === "search"
+              ? { search: update.search }
+              : { languages: update.languages, neverClaim: update.neverClaim };
   const ref = userCol(uid, "profile").doc("main");
   // Maps are replaced whole (set with merge would merge "links" and "years" key by key).
   await ref.firestore.runTransaction(async (tx) => {
