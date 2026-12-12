@@ -9,7 +9,7 @@ import { registerRunTools } from "./tools/runs";
 import { registerSiteTools } from "./tools/sites";
 
 /** Shown on the Agents page; bump when tools change. */
-export const MCP_VERSION = "0.4.0";
+export const MCP_VERSION = "0.5.0";
 
 // Rules every agent gets on connect, whatever client it runs in. Personal
 // rules (what the user never claims, their location) live in each user's
@@ -25,7 +25,7 @@ Workflow for any routine:
 6. run_finish: ok only if the work got done (an apply, hunt or search run with no run_log steps can't finish ok), blocked if it waits on the user (with blocker_add), error if something broke. Without a browser nothing can be submitted: that run is blocked, not ok.
 
 Rules:
-- Facts about the user come only from profile_get and confirmed answers, never from documents or memory. Never generate or edit a CV: use the CV file in the profile. Salary comes only from the profile's rates.
+- Facts about the user come only from profile_get and confirmed answers, never from documents or memory. Never generate or edit a CV: attach only a file from cv_get. Salary comes only from the profile's rates.
 - Never invent facts, numbers, metrics or experience. If the profile or a confirmed answer does not cover a fact about the user, don't guess: blocker_add with the exact question and continue with other work.
 - Follow the profile's "never claim" list and its location exactly.
 - Passwords, verification codes, CAPTCHAs, terms, consents, government IDs and personal questions are the user's: leave the form at its furthest point, blocker_add with the link, and continue.

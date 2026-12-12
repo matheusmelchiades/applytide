@@ -265,7 +265,7 @@ function McpTab({ agents, runs, tools, url, lang, t }: { agents: AgentInfo[]; ru
   const g = t.agents;
   const copyT = { copy: g.copy, copied: g.copied };
   const sorted = [...agents].sort((a, b) => Number(a.disabled) - Number(b.disabled));
-  const n = tools?.length ?? 15;
+  const n = tools?.length ?? 17;
   const cmd = `claude mcp add --transport http applytide ${url} \\\n  --header "Authorization: Bearer at_…"`;
   const connect = [
     { title: g.connect.claudeAi, steps: g.connect.claudeAiSteps, code: url },

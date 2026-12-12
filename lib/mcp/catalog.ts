@@ -9,7 +9,7 @@ export type ToolInfo = { name: string; description: string; readOnly: boolean; p
 
 /** Groups shown on the Agents page, in order. A tool missing here lands in "other". */
 export const TOOL_GROUPS = {
-  profile: ["profile_get", "answer_find", "answer_save"],
+  profile: ["profile_get", "cv_get", "answer_find", "answer_save"],
   sites: ["site_get", "site_list", "site_learn"],
   jobs: ["job_find", "job_list", "job_upsert", "job_set_stage"],
   blockers: ["blocker_add", "blocker_done"],

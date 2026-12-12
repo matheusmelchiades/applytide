@@ -3,6 +3,8 @@
 import { refresh } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import { confirmAnswer, editAnswer } from "@/lib/data/answers";
+import { removeCvFile } from "@/lib/data/cvs";
+import { DataError } from "@/lib/data/util";
 import {
   CONTACT_FIELDS,
   LINK_FIELDS,
@@ -140,6 +142,20 @@ export async function editAnswerAction(id: string, question: string, answer: str
     if (!(await editAnswer(uid, id, q, a, USER_ACTOR))) return { ok: false, error: "notFound" };
   } catch (error) {
     console.error("editAnswerAction failed", error);
+    return { ok: false, error: "failed" };
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function removeCvFileAction(id: string): Promise<ActionResult> {
+  const { uid } = await requireUser();
+  if (!ID.test(id)) return { ok: false, error: "invalid" };
+  try {
+    await removeCvFile(uid, id, USER_ACTOR);
+  } catch (error) {
+    if (error instanceof DataError) return { ok: false, error: "notFound" };
+    console.error("removeCvFileAction failed", error);
     return { ok: false, error: "failed" };
   }
   refresh();

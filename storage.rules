@@ -1,0 +1,10 @@
+rules_version = '2';
+// Files are read and written only by the server (firebase-admin), which ignores these rules.
+// No browser or client SDK may touch them.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
