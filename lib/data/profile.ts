@@ -78,6 +78,16 @@ function short(v: unknown): string {
   return (s ?? "").length > 160 ? `${s.slice(0, 157)}…` : (s ?? "");
 }
 
+/** What an apply run will need from the profile and can't find there. */
+export async function profileGaps(uid: string): Promise<string[]> {
+  const p = await getProfile(uid);
+  const gaps: string[] = [];
+  if (!p.cvs.some((c) => c.url)) gaps.push("No CV file in the profile: don't generate or edit one; ask the user to add it (blocker_add) and don't submit forms that need a CV.");
+  if (!p.contact.phone) gaps.push("No phone number in the profile: forms that require one become a blocker.");
+  if (!p.rates.length) gaps.push("No salary expectations (rates) in the profile: salary questions become a blocker, never a guess.");
+  return gaps;
+}
+
 export async function getProfile(uid: string): Promise<Profile> {
   try {
     const p = (await getProfileRaw(uid)) ?? null;

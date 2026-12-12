@@ -1,7 +1,7 @@
 import "server-only";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getProfileRaw } from "@/lib/data/profile";
+import { getProfileRaw, profileGaps } from "@/lib/data/profile";
 import { jobExists } from "@/lib/data/jobs";
 import { finishRun, logRun, runBundle, startRun } from "@/lib/data/runs";
 import { LOG_LEVELS, RUN_KINDS, RUN_RESULTS } from "@/lib/domain";
@@ -15,7 +15,7 @@ export function registerRunTools(server: McpServer, agent: Agent) {
     "run_start",
     {
       description:
-        "First call of every routine (apply, hunt, search, sync, signup). hunt = find new jobs and queue them. Returns run_id; pass it to every write and to run_finish.",
+        "First call of every routine (apply, hunt, search, sync, signup). hunt = find new jobs and queue them. Returns run_id; pass it to every write and to run_finish. For apply and hunt it may also return warnings: what the profile is missing. Act on them before opening any form.",
       inputSchema: {
         kind: z.enum(RUN_KINDS),
         site: z.string().max(500).optional().describe("Domain or URL of the site, e.g. jobs.ashbyhq.com"),
@@ -30,7 +30,8 @@ export function registerRunTools(server: McpServer, agent: Agent) {
       }
       if (job_id && !(await jobExists(uid, job_id))) throw new ToolError(`Job ${job_id} not found.`);
       const runId = await startRun(uid, { kind, site, jobId: job_id, skillVersion: skill_version }, agent);
-      return ok({ run_id: runId });
+      const warnings = kind === "apply" || kind === "hunt" ? await profileGaps(uid) : [];
+      return ok(warnings.length ? { run_id: runId, warnings } : { run_id: runId });
     }),
   );
 

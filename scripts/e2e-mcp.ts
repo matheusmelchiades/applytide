@@ -93,6 +93,9 @@ async function main() {
   const run = await call("run_start", { kind: "apply", site: `https://${domain}/acme-test/123` });
   const runId = run.data.run_id as string;
   check("run_start returns a run_id", typeof runId === "string" && runId.length > 0);
+  const gaps = (run.data.warnings as string[] | undefined) ?? [];
+  check("an apply run warns what the profile is missing", ["No CV", "No phone", "No salary"].every((w) => gaps.some((g) => g.startsWith(w))), gaps);
+  check("sync runs don't get those warnings", syncNoProfile.data.warnings === undefined);
 
   const writeWithoutRun = await call("job_upsert", { run_id: "nope", title: "X", company: "Y" });
   check("writes need an existing run", writeWithoutRun.isError && writeWithoutRun.text.includes("run_start"));
