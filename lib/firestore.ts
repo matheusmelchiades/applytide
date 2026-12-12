@@ -34,18 +34,19 @@ function readServiceAccount() {
   return { projectId: project_id, clientEmail: client_email, privateKey: private_key };
 }
 
-function initApp(): App {
+export function initApp(): App {
   const existing = getApps()[0];
   if (existing) return existing;
 
   // Local runs against the Firebase emulators need no credentials.
+  const storageBucket = process.env.FIREBASE_STORAGE_BUCKET?.trim() || undefined;
   if (process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) {
     const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || "demo-applytide";
-    return initializeApp({ projectId });
+    return initializeApp({ projectId, storageBucket: storageBucket ?? `${projectId}.appspot.com` });
   }
 
   const account = readServiceAccount();
-  return initializeApp({ projectId: account.projectId, credential: cert(account) });
+  return initializeApp({ projectId: account.projectId, credential: cert(account), storageBucket });
 }
 
 export function getDb(): Firestore {

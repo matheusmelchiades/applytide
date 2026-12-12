@@ -7,13 +7,16 @@ import { actorLabel } from "@/components/ui/labels";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/session";
 import { listAnswers, type Answer } from "@/lib/data/answers";
+import { listCvFiles } from "@/lib/data/cvs";
 import { CONTACT_FIELDS, getProfile, LINK_FIELDS, type Profile } from "@/lib/data/profile";
 import { paginate } from "@/lib/data/util";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
+import { storageConfigured } from "@/lib/storage";
 import type { Dict } from "@/lib/i18n/dictionaries";
 import { getDict } from "@/lib/i18n/server";
 import { fmt } from "@/lib/i18n/types";
 import { AnswerItem, type AnswerView } from "./answer-item";
+import { CvFiles } from "./cv-files";
 import { EditSection } from "./edit-section";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -34,7 +37,7 @@ async function ProfileView({ searchParams }: { searchParams: PageProps<"/profile
   const { uid } = await requireUser();
   const { lang, t } = await getDict();
   await io();
-  const [profile, answers] = await Promise.all([getProfile(uid), listAnswers(uid)]);
+  const [profile, answers, cvFiles] = await Promise.all([getProfile(uid), listAnswers(uid), listCvFiles(uid)]);
   const p = t.profile;
   const filter: Filter = (FILTERS as readonly string[]).includes(String(sp.af)) ? (sp.af as Filter) : "all";
   const todo = answers.filter((a) => !a.confirmed);
@@ -141,7 +144,37 @@ async function ProfileView({ searchParams }: { searchParams: PageProps<"/profile
         </Section>
       </div>
 
-      <Section title={p.cvs} count={profile.cvs.length}>
+      <Section title={p.cvs} count={cvFiles.length + profile.cvs.length}>
+        <CvFiles
+          enabled={storageConfigured()}
+          files={cvFiles.map((f) => ({
+            id: f.id,
+            name: f.name,
+            note: f.note,
+            size: f.size >= 1024 * 1024 ? `${(f.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`,
+            uploaded: fmtDate(f.uploadedAt, lang),
+          }))}
+          t={{
+            files: p.cvFiles,
+            filesHint: p.cvFilesHint,
+            off: p.cvFilesOff,
+            empty: p.cvFilesEmpty,
+            file: p.cvFile,
+            name: p.cvFileName,
+            note: p.cvFileNote,
+            upload: p.cvUpload,
+            uploading: p.cvUploading,
+            uploaded: p.cvUploaded,
+            download: p.cvDownload,
+            remove: p.cvRemove,
+            removeConfirm: p.cvRemoveConfirm,
+            cancel: t.actions.cancel,
+            failed: p.cvFailed,
+          }}
+        />
+        <span className="lbl muted" style={{ marginTop: 18 }}>
+          {p.cvLinks}
+        </span>
         <EditSection
           section="cvs"
           title={p.cvs}

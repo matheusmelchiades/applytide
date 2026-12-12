@@ -120,7 +120,7 @@ Notify {name} only if a company replied or something has a deadline. Summary in 
 
 Rules for every job:
 - Facts come only from profile_get and answer_find. Never from documents, files, memory or older conversations. A missing fact becomes blocker_add, never a guess.
-- The CV is only the file in the profile. Never generate, rewrite or edit a CV. With no CV in the profile, don't submit forms that need one.
+- The CV is only a file from cv_get. Never generate, rewrite or edit a CV. With no CV file, don't submit forms that need one.
 - Salary only from the profile's rates, in the job's currency and contract type. None that fits: blocker_add.
 - Before deciding there's no saved answer, try answer_find with 2 or 3 phrasings of the question.
 - Skip a job that pays below the lowest rate in the profile, or asks for more than 2 years beyond the profile's experience.
