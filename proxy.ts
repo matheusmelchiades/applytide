@@ -12,6 +12,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except /login, the API (MCP has bearer tokens, health is public),
-  // Next internals and static files.
-  matcher: ["/((?!login|api/|_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)"],
+  // Next internals, Vercel Web Analytics (/_vercel/insights, so visits to the
+  // login page are counted too) and static files.
+  matcher: ["/((?!login|api/|_next/static|_next/image|_vercel/|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)"],
 };
